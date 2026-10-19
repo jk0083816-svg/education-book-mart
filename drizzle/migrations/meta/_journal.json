@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1792435422891,
+      "tag": "0000_bookstore_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1792435460736,
+      "tag": "0001_book_images_select_policy",
+      "breakpoints": true
+    }
+  ]
+}
