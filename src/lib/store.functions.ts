@@ -22,12 +22,8 @@ export type StoreSettings = { whatsapp_number: string; phone: string; address: s
 const BOOK_COLUMNS =
   "id, title, author, category_slug, description, price, mrp, stock, image_url, featured";
 
-function toBook(row: Record<string, unknown>): Book {
-  return {
-    ...(row as unknown as Book),
-    price: Number(row.price),
-    mrp: row.mrp == null ? null : Number(row.mrp),
-  };
+function toBook(row: Book): Book {
+  return { ...row, price: Number(row.price), mrp: row.mrp == null ? null : Number(row.mrp) };
 }
 
 function sanitizeSearch(q: string): string {
