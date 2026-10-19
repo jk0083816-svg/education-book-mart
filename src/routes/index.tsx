@@ -107,7 +107,7 @@ function HomePage() {
         <SectionTitle eyebrow="Shop by category" title="Find the right book faster" link={{ to: "/categories", label: "All categories" }} />
         <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {basics.categories.map((c) => {
-            const Icon = CATEGORY_ICONS[c.slug] ?? BookMarked;
+            const Icon = categoryIcon(c.slug);
             return (
               <Link
                 key={c.slug}
