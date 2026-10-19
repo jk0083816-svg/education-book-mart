@@ -1,32 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  Banknote,
-  BookMarked,
-  Baby,
-  Cog,
-  GraduationCap,
-  HeartPulse,
-  MessageCircle,
-  ShieldCheck,
-  Trophy,
-  Truck,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, Banknote, MessageCircle, ShieldCheck, Truck } from "lucide-react";
 import heroImg from "@/assets/hero-bookstore.jpg";
 import { Button } from "@/components/ui/button";
 import { BookCard } from "@/components/store/BookCard";
+import { categoryIcon } from "@/components/store/category-icons";
 import { homeBooksQuery, storeBasicsQuery } from "@/lib/store.functions";
 
-export const CATEGORY_ICONS: Record<string, LucideIcon> = {
-  "school-textbooks": GraduationCap,
-  "competitive-exams": Trophy,
-  engineering: Cog,
-  medical: HeartPulse,
-  children: Baby,
-  literature: BookMarked,
-};
 
 export const Route = createFileRoute("/")({
   head: () => ({
