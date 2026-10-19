@@ -62,7 +62,7 @@ const catalogInput = z.object({
 });
 
 export const getCatalog = createServerFn({ method: "GET" })
-  .inputValidator((data) => catalogInput.parse(data))
+  .validator((data) => catalogInput.parse(data))
   .handler(async ({ data }) => {
     const db = publicDb();
     let query = db.from("books").select(BOOK_COLUMNS).order("title");
@@ -75,7 +75,7 @@ export const getCatalog = createServerFn({ method: "GET" })
   });
 
 export const getBook = createServerFn({ method: "GET" })
-  .inputValidator((data) => z.object({ id: z.string().uuid() }).parse(data))
+  .validator((data) => z.object({ id: z.string().uuid() }).parse(data))
   .handler(async ({ data }) => {
     const db = publicDb();
     const { data: row, error } = await db.from("books").select(BOOK_COLUMNS).eq("id", data.id).maybeSingle();
