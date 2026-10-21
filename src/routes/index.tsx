@@ -70,7 +70,7 @@ function HomePage() {
                 </Link>
               </Button>
               {wa && (
-                <Button asChild variant="heroOutline" size="lg">
+                <Button asChild variant="heroOutline" size="lg" className="h-14 px-8 text-base">
                   <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">
                     <MessageCircle /> Order on WhatsApp
                   </a>
