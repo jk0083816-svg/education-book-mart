@@ -53,20 +53,20 @@ function HomePage() {
         <div className="absolute inset-0 bg-hero-overlay" />
         <div className="relative mx-auto max-w-7xl px-4 py-20 sm:py-28 lg:py-36">
           <div className="max-w-2xl animate-rise">
-            <span className="inline-flex items-center gap-2 rounded-full bg-brand/20 px-3 py-1 text-xs font-bold uppercase tracking-wider text-brand ring-1 ring-brand/40">
-              New session · New books
+            <span className="inline-flex -rotate-2 items-center gap-2 rounded-full bg-gradient-brand px-5 py-2 text-sm font-extrabold uppercase tracking-wider text-brand-foreground shadow-brand sm:text-base">
+              🔥 Up to 20% OFF
             </span>
-            <h1 className="mt-5 text-4xl font-bold leading-[1.05] text-primary-foreground sm:text-5xl lg:text-6xl">
-              Every book a student needs, <span className="text-brand">delivered to your door.</span>
+            <h1 className="mt-6 text-4xl font-bold leading-[1.05] text-primary-foreground sm:text-5xl lg:text-7xl">
+              Read more. Learn more. <span className="text-brand">Pay less.</span>
             </h1>
             <p className="mt-5 max-w-xl text-base text-primary-foreground/80 sm:text-lg">
               School textbooks, exam guides, college references and story books — at honest prices.
               Pay cash when your books arrive.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Button asChild variant="brand" size="lg">
+              <Button asChild variant="brand" size="lg" className="h-14 px-10 text-lg font-bold">
                 <Link to="/books">
-                  Browse books <ArrowRight />
+                  Shop Now <ArrowRight />
                 </Link>
               </Button>
               {wa && (
