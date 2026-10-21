@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { MapPin, Phone, MessageCircle } from "lucide-react";
+import { MapPin, Phone, MessageCircle, ShieldCheck, Truck, RotateCcw, Banknote } from "lucide-react";
 import { storeBasicsQuery } from "@/lib/store.functions";
 import { Logo } from "./SiteHeader";
 
@@ -11,6 +11,23 @@ export function SiteFooter() {
   return (
     <footer className="mt-20 bg-navy-deep text-primary-foreground">
       <div className="pattern-dots">
+        <div className="border-b border-primary-foreground/10">
+          <ul className="mx-auto grid max-w-7xl grid-cols-2 gap-4 px-4 py-6 lg:grid-cols-4">
+            {[
+              { icon: ShieldCheck, label: "100% Genuine Books" },
+              { icon: Truck, label: "Fast Delivery" },
+              { icon: RotateCcw, label: "Easy Returns" },
+              { icon: Banknote, label: "Cash on Delivery Available" },
+            ].map((b) => (
+              <li key={b.label} className="flex items-center gap-3 text-sm font-semibold">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-brand">
+                  <b.icon className="h-5 w-5 text-brand-foreground" />
+                </span>
+                {b.label}
+              </li>
+            ))}
+          </ul>
+        </div>
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-4">
           <div className="lg:col-span-2">
             <Logo light />
