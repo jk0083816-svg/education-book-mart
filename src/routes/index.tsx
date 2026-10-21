@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ArrowRight, Banknote, MessageCircle, ShieldCheck, Truck } from "lucide-react";
+import { ArrowRight, Banknote, MessageCircle, ShieldCheck, Star, Truck } from "lucide-react";
 import heroImg from "@/assets/hero-bookstore.jpg";
 import { Button } from "@/components/ui/button";
 import { BookCard } from "@/components/store/BookCard";
@@ -179,9 +179,41 @@ function HomePage() {
           </div>
         </section>
       )}
+
+      {/* Reviews */}
+      <section className="mx-auto max-w-7xl px-4 pt-16">
+        <SectionTitle eyebrow="Testimonials" title="What Our Readers Say" />
+        <div className="mt-8 grid gap-5 md:grid-cols-3">
+          {REVIEWS.map((r) => (
+            <figure key={r.name} className="flex flex-col rounded-2xl border bg-card p-6 shadow-card transition hover:-translate-y-1 hover:border-brand">
+              <div className="flex gap-1" aria-label={`${r.stars} out of 5 stars`}>
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Star key={i} className={`h-5 w-5 ${i < r.stars ? "fill-brand text-brand" : "text-muted-foreground/30"}`} />
+                ))}
+              </div>
+              <blockquote className="mt-4 flex-1 text-foreground/85">“{r.text}”</blockquote>
+              <figcaption className="mt-5 flex items-center gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-navy font-bold text-primary-foreground">
+                  {r.name.charAt(0)}
+                </span>
+                <span>
+                  <span className="block font-semibold text-primary">{r.name}</span>
+                  <span className="block text-xs text-muted-foreground">{r.place}</span>
+                </span>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
+
+const REVIEWS = [
+  { name: "Priya Mehta", place: "Parent, Kolkata", stars: 5, text: "Ordered my son's full Class 10 book set on WhatsApp and it arrived the very next day. Brand-new books, neatly packed — and I paid cash at the door!" },
+  { name: "Rahul Das", place: "NEET aspirant", stars: 5, text: "Super fast delivery and genuine original editions. The print and paper quality is excellent, much better than what I got elsewhere." },
+  { name: "Sneha Roy", place: "Engineering student", stars: 5, text: "Great prices and quick delivery. Every book came in perfect condition. Education Book Mart is now my go-to bookstore." },
+];
 
 function SectionTitle({
   eyebrow,
