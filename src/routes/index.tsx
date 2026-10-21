@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ArrowRight, Banknote, MessageCircle, ShieldCheck, Star, Truck } from "lucide-react";
+import { ArrowRight, Banknote, MessageCircle, RotateCcw, ShieldCheck, Star, Truck } from "lucide-react";
 import heroImg from "@/assets/hero-bookstore.jpg";
 import { Button } from "@/components/ui/button";
 import { BookCard } from "@/components/store/BookCard";
@@ -83,11 +83,12 @@ function HomePage() {
 
       {/* Trust strip */}
       <section className="relative z-10 mx-auto -mt-10 max-w-7xl px-4">
-        <div className="grid gap-3 rounded-2xl bg-card p-4 shadow-lift sm:grid-cols-3 sm:p-6">
+        <div className="grid gap-3 rounded-2xl bg-card p-4 shadow-lift sm:grid-cols-2 sm:p-6 lg:grid-cols-4">
           {[
-            { icon: Banknote, title: "Cash on Delivery", text: "Pay when your books arrive" },
-            { icon: MessageCircle, title: "WhatsApp ordering", text: "Send your list, we handle the rest" },
-            { icon: ShieldCheck, title: "Genuine books", text: "Original editions, fair prices" },
+            { icon: ShieldCheck, title: "100% Genuine Books", text: "Original editions only" },
+            { icon: Truck, title: "Fast Delivery", text: "Quick to your doorstep" },
+            { icon: RotateCcw, title: "Easy Returns", text: "Hassle-free returns" },
+            { icon: Banknote, title: "Cash on Delivery Available", text: "Pay when books arrive" },
           ].map((f) => (
             <div key={f.title} className="flex items-center gap-4 rounded-xl p-2">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-soft">
