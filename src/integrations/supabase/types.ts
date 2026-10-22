@@ -188,7 +188,9 @@ export type Database = {
           created_at: string
           ended_at: string | null
           id: string
+          note: string | null
           room_token: string
+          scheduled_for: string | null
           status: string
         }
         Insert: {
@@ -200,7 +202,9 @@ export type Database = {
           created_at?: string
           ended_at?: string | null
           id?: string
+          note?: string | null
           room_token?: string
+          scheduled_for?: string | null
           status?: string
         }
         Update: {
@@ -212,7 +216,9 @@ export type Database = {
           created_at?: string
           ended_at?: string | null
           id?: string
+          note?: string | null
           room_token?: string
+          scheduled_for?: string | null
           status?: string
         }
         Relationships: [
@@ -255,6 +261,16 @@ export type Database = {
       }
       request_video_call: {
         Args: { _book_id?: string; _name: string; _phone: string }
+        Returns: Json
+      }
+      schedule_video_call: {
+        Args: {
+          _book_id?: string
+          _name: string
+          _note?: string
+          _phone: string
+          _when: string
+        }
         Returns: Json
       }
     }
