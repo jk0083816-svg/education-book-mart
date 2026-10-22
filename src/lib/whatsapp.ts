@@ -31,3 +31,15 @@ export function buildWhatsAppOrderMessage(lines: WhatsAppLine[]): string {
 export function buildWhatsAppLink(number: string, message: string): string {
   return `https://wa.me/${cleanWhatsAppNumber(number)}?text=${encodeURIComponent(message)}`;
 }
+
+/** Message a buyer sends when the shop is offline and they want a WhatsApp video call. */
+export function buildVideoCallRequestMessage(bookTitle?: string | null): string {
+  const about = bookTitle ? `"${bookTitle}"` : "some books";
+  return [
+    "Hello Education Book Mart!",
+    `I would like a WhatsApp video call to see ${about} before buying.`,
+    "Please call me when you are free.",
+    "",
+    "Name:",
+  ].join("\n");
+}
