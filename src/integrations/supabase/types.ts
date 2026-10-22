@@ -178,11 +178,62 @@ export type Database = {
         }
         Relationships: []
       }
+      video_calls: {
+        Row: {
+          answered_at: string | null
+          book_id: string | null
+          book_title: string | null
+          buyer_name: string
+          buyer_phone: string
+          created_at: string
+          ended_at: string | null
+          id: string
+          room_token: string
+          status: string
+        }
+        Insert: {
+          answered_at?: string | null
+          book_id?: string | null
+          book_title?: string | null
+          buyer_name: string
+          buyer_phone: string
+          created_at?: string
+          ended_at?: string | null
+          id?: string
+          room_token?: string
+          status?: string
+        }
+        Update: {
+          answered_at?: string | null
+          book_id?: string | null
+          book_title?: string | null
+          buyer_name?: string
+          buyer_phone?: string
+          created_at?: string
+          ended_at?: string | null
+          id?: string
+          room_token?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "video_calls_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "books"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      end_video_call: {
+        Args: { _id: string; _status: string; _token: string }
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -200,6 +251,10 @@ export type Database = {
           _phone: string
           _pincode: string
         }
+        Returns: Json
+      }
+      request_video_call: {
+        Args: { _book_id?: string; _name: string; _phone: string }
         Returns: Json
       }
     }
