@@ -1,9 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, BookOpen, ClipboardList, ExternalLink, Loader2, LogOut, Settings, ShieldAlert } from "lucide-react";
+import { AlertTriangle, BookOpen, ClipboardList, ExternalLink, Loader2, LogOut, Settings, ShieldAlert, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BooksManager } from "@/components/admin/BooksManager";
+import { CallsList, ShopCallDesk } from "@/components/admin/CallsManager";
 import { OrdersManager } from "@/components/admin/OrdersManager";
 import { SettingsForm } from "@/components/admin/SettingsForm";
 import { Logo } from "@/components/store/SiteHeader";
@@ -113,17 +114,21 @@ function AdminPage() {
           <Stat icon={ClipboardList} label="Pending orders" value={d ? pending : "–"} />
         </div>
 
+        <ShopCallDesk />
+
         {!d ? (
           <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-brand" /></div>
         ) : (
           <Tabs defaultValue="books" className="mt-8">
-            <TabsList className="h-11 bg-card">
+            <TabsList className="h-11 max-w-full justify-start overflow-x-auto bg-card">
               <TabsTrigger value="books" className="h-9 px-4"><BookOpen className="mr-1.5 h-4 w-4" />Books</TabsTrigger>
               <TabsTrigger value="orders" className="h-9 px-4"><ClipboardList className="mr-1.5 h-4 w-4" />Orders{pending > 0 && <span className="ml-1.5 rounded-full bg-brand px-1.5 text-[10px] font-bold text-brand-foreground">{pending}</span>}</TabsTrigger>
+              <TabsTrigger value="calls" className="h-9 px-4"><Video className="mr-1.5 h-4 w-4" />Video calls</TabsTrigger>
               <TabsTrigger value="settings" className="h-9 px-4"><Settings className="mr-1.5 h-4 w-4" />Settings</TabsTrigger>
             </TabsList>
             <TabsContent value="books" className="mt-5"><BooksManager books={d.books} categories={d.categories} /></TabsContent>
             <TabsContent value="orders" className="mt-5"><OrdersManager orders={d.orders} /></TabsContent>
+            <TabsContent value="calls" className="mt-5"><CallsList /></TabsContent>
             <TabsContent value="settings" className="mt-5"><SettingsForm settings={d.settings} /></TabsContent>
           </Tabs>
         )}
