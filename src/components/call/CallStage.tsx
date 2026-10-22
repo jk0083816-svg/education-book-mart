@@ -18,8 +18,8 @@ type Props = {
   local: MediaStream | null;
   remote: MediaStream | null;
   remoteName: string;
-  remoteDetail?: string;
-  remoteIcon?: "store" | "user";
+  remoteDetail?: string | undefined;
+  remoteIcon?: "store" | "user" | undefined;
   statusText: string;
   live: boolean;
   muted: boolean;
@@ -27,10 +27,10 @@ type Props = {
   onToggleMute: () => void;
   onToggleCam: () => void;
   onEnd: () => void;
-  onBuyNow?: () => void;
-  compact?: boolean;
-  onExpand?: () => void;
-  className?: string;
+  onBuyNow?: (() => void) | undefined;
+  compact?: boolean | undefined;
+  onExpand?: (() => void) | undefined;
+  className?: string | undefined;
 };
 
 export function CallStage(p: Props) {
@@ -114,7 +114,7 @@ export function CallStage(p: Props) {
   );
 }
 
-function RoundButton({ children, label, onClick, active, tone, disabled }: { children: React.ReactNode; label: string; onClick?: () => void; active?: boolean; tone?: "end"; disabled?: boolean }) {
+function RoundButton({ children, label, onClick, active, tone, disabled }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean; tone?: "end"; disabled?: boolean }) {
   return (
     <button
       type="button"

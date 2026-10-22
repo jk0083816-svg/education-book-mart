@@ -119,7 +119,7 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
       return;
     }
 
-    const { data, error: rpcError } = await supabase.rpc("request_video_call", { _name: name, _phone: phone, _book_id: book?.id });
+    const { data, error: rpcError } = await supabase.rpc("request_video_call", { _name: name, _phone: phone, ...(book ? { _book_id: book.id } : {}) });
     if (rpcError) {
       stopStream(stream);
       setBusy(false);
@@ -337,7 +337,7 @@ function OfflineOptions({
 }: {
   reason: "offline" | "noanswer" | "declined";
   book: CallBook | null;
-  waNumber?: string;
+  waNumber?: string | undefined;
   caller: { name: string; phone: string };
   onScheduled: (c: { name: string; phone: string }) => void;
 }) {
@@ -367,7 +367,7 @@ function OfflineOptions({
       _phone: phone,
       _when: when.toISOString(),
       _note: String(f.get("note") ?? ""),
-      _book_id: book?.id,
+      ...(book ? { _book_id: book.id } : {}),
     });
     setBusy(false);
     if (rpcError) setError(rpcError.message);
