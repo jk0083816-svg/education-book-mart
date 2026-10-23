@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { BookCard, BookCover } from "@/components/store/BookCard";
+import { VideoCallButton } from "@/components/call/VideoCallButton";
 import { useCart } from "@/lib/cart";
 import { discountPercent, formatINR } from "@/lib/format";
 import { bookQuery, storeBasicsQuery } from "@/lib/store.functions";
@@ -124,6 +125,11 @@ function BookPage() {
               )}
             </div>
           )}
+
+          <VideoCallButton
+            className="mt-6 max-w-2xl"
+            book={{ id: book.id, title: book.title, author: book.author, price: book.price, image_url: book.image_url, stock: book.stock }}
+          />
 
           <div className="mt-8 grid max-w-2xl gap-3 sm:grid-cols-2">
             <div className="flex items-center gap-3 rounded-xl border bg-card p-4">

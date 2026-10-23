@@ -15,6 +15,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { supabase } from "@/integrations/supabase/client";
 import { CartProvider } from "@/lib/cart";
+import { VideoCallProvider } from "@/components/call/VideoCallProvider";
 import { Toaster } from "@/components/ui/sonner";
 import { SiteHeader } from "@/components/store/SiteHeader";
 import { SiteFooter } from "@/components/store/SiteFooter";
@@ -142,12 +143,14 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <CartProvider>
-        {!isAdminArea && <SiteHeader />}
-        <main className="min-h-[60vh]">
-          <Outlet />
-        </main>
-        {!isAdminArea && <SiteFooter />}
-        <Toaster position="top-center" richColors />
+        <VideoCallProvider enabled={!isAdminArea}>
+          {!isAdminArea && <SiteHeader />}
+          <main className="min-h-[60vh]">
+            <Outlet />
+          </main>
+          {!isAdminArea && <SiteFooter />}
+          <Toaster position="top-center" richColors />
+        </VideoCallProvider>
       </CartProvider>
     </QueryClientProvider>
   );
