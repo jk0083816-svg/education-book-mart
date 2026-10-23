@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Banknote, MessageCircle, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BookCover } from "@/components/store/BookCard";
+import { VideoCallButton } from "@/components/call/VideoCallButton";
 import { useCart } from "@/lib/cart";
 import { formatINR } from "@/lib/format";
 import { storeBasicsQuery } from "@/lib/store.functions";
@@ -112,6 +113,8 @@ function CartPage() {
           <p className="mt-4 text-center text-xs text-muted-foreground">
             No online payment needed. Pay in cash when your books arrive.
           </p>
+          <VideoCallButton className="mt-5" />
+
         </aside>
       </div>
     </div>
