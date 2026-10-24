@@ -4,7 +4,7 @@ import { CallTestLab } from "@/components/call/CallTestLab";
 type Search = { mode?: "video" | "voice" };
 
 export const Route = createFileRoute("/call-test")({
-  validateSearch: (s: Record<string, unknown>): Search => (s.mode === "voice" ? { mode: "voice" } : {}),
+  validateSearch: (s: Record<string, unknown>): Search => (s["mode"] === "voice" ? { mode: "voice" } : {}),
   head: () => ({
     meta: [
       { title: "Test a Video or Voice Call — Education Book Mart" },
