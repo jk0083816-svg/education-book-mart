@@ -5,11 +5,12 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { CallStage } from "@/components/call/CallStage";
+import { CallTestLab } from "@/components/call/CallTestLab";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { getCallMedia, sendDecline, startPeerCall, stopStream, type PeerCall } from "@/lib/peer-call";
 import { useAnnounceShopOnline } from "@/lib/shop-presence";
-import { displayCallStatus, isRinging } from "@/lib/video-call-rules";
+import { displayCallStatus, isRinging, toCallMode, type CallMode } from "@/lib/video-call-rules";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
 
 type CallRow = Tables<"video_calls">;
@@ -62,6 +63,7 @@ export function ShopCallDesk() {
   const [live, setLive] = useState(false);
   const [muted, setMuted] = useState(false);
   const [camOff, setCamOff] = useState(false);
+  const [testMode, setTestMode] = useState<CallMode | null>(null);
   const peerRef = useRef<PeerCall | null>(null);
   const localRef = useRef<MediaStream | null>(null);
   const activeRef = useRef<CallRow | null>(null);
@@ -70,7 +72,7 @@ export function ShopCallDesk() {
     if (window.localStorage.getItem(AVAILABLE_KEY) === "0") setAvailable(false);
   }, []);
 
-  useAnnounceShopOnline(available && !active);
+  useAnnounceShopOnline(available && !active && !testMode);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 3000);
@@ -90,7 +92,7 @@ export function ShopCallDesk() {
     };
   }, [qc]);
 
-  const incoming = available && !active ? calls.find((c) => isRinging(c.status, c.created_at, now)) : undefined;
+  const incoming = available && !active && !testMode ? calls.find((c) => isRinging(c.status, c.created_at, now)) : undefined;
 
   useEffect(() => {
     if (!incoming) return;
@@ -127,9 +129,9 @@ export function ShopCallDesk() {
   async function answer(c: CallRow) {
     let stream: MediaStream;
     try {
-      stream = await getCallMedia();
+      stream = await getCallMedia(toCallMode(c.call_type));
     } catch {
-      toast.error("Allow camera and microphone in your browser to answer calls.");
+      toast.error(c.call_type === "voice" ? "Allow the microphone in your browser to answer voice calls." : "Allow camera and microphone in your browser to answer calls.");
       return;
     }
     const { data, error } = await supabase
@@ -160,7 +162,7 @@ export function ShopCallDesk() {
           void endCall(false);
         },
         onFailed: () => {
-          toast.error("The video connection dropped.", { description: `You can call ${c.buyer_name} back on WhatsApp.` });
+          toast.error("The call connection dropped.", { description: `You can call ${c.buyer_name} back on WhatsApp.` });
           void endCall(true);
         },
       },
@@ -187,7 +189,7 @@ export function ShopCallDesk() {
           <Video className={`h-6 w-6 ${available ? "text-success" : "text-muted-foreground"}`} />
         </span>
         <div className="flex-1">
-          <p className="font-semibold text-primary">Live video calls</p>
+          <p className="font-semibold text-primary">Live video &amp; voice calls</p>
           <p className="text-sm text-muted-foreground">
             {active
               ? `On a call with ${active.buyer_name}. Buyers see you as offline until it ends.`
@@ -199,19 +201,23 @@ export function ShopCallDesk() {
         </div>
         <label className="flex items-center gap-3 text-sm font-semibold">
           {available ? "Online" : "Offline"}
-          <Switch checked={available} onCheckedChange={toggleAvailable} aria-label="Available for video calls" />
+          <Switch checked={available} onCheckedChange={toggleAvailable} aria-label="Available for calls" />
         </label>
+        <div className="flex gap-2 sm:border-l sm:pl-4">
+          <Button variant="outline" size="sm" onClick={() => setTestMode("video")} disabled={!!active}><Video /> Test video call</Button>
+          <Button variant="outline" size="sm" onClick={() => setTestMode("voice")} disabled={!!active}><Phone /> Test voice call</Button>
+        </div>
       </div>
 
       {incoming && (
-        <div role="alertdialog" aria-label="Incoming video call" className="fixed inset-x-3 bottom-3 z-[60] animate-rise rounded-2xl bg-navy-deep p-5 text-primary-foreground shadow-lift ring-2 ring-brand sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-96">
+        <div role="alertdialog" aria-label={incoming.call_type === "voice" ? "Incoming voice call" : "Incoming video call"} className="fixed inset-x-3 bottom-3 z-[60] animate-rise rounded-2xl bg-navy-deep p-5 text-primary-foreground shadow-lift ring-2 ring-brand sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-96">
           <div className="flex items-center gap-3">
             <span className="relative flex h-12 w-12 items-center justify-center">
               <span className="absolute inset-0 animate-ping rounded-full bg-brand/50" />
               <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-brand"><PhoneIncoming className="h-6 w-6 text-brand-foreground" /></span>
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-bold uppercase tracking-wider text-brand">Incoming video call</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-brand">Incoming {incoming.call_type === "voice" ? "voice" : "video"} call</p>
               <p className="truncate text-lg font-bold">{incoming.buyer_name}</p>
               <p className="truncate text-sm text-primary-foreground/70">{incoming.buyer_phone}{incoming.book_title ? ` · ${incoming.book_title}` : ""}</p>
             </div>
@@ -220,14 +226,15 @@ export function ShopCallDesk() {
             <Button variant="outline" className="border-primary-foreground/30 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" onClick={() => decline(incoming)}>
               <PhoneOff /> Decline
             </Button>
-            <Button variant="brand" onClick={() => answer(incoming)}><Video /> Answer</Button>
+            <Button variant="brand" onClick={() => answer(incoming)}>{incoming.call_type === "voice" ? <Phone /> : <Video />} Answer</Button>
           </div>
         </div>
       )}
 
       {active && (
-        <div role="dialog" aria-modal="true" aria-label={`Video call with ${active.buyer_name}`} className="fixed inset-0 z-[70] flex items-center justify-center bg-navy-deep/90 sm:p-4">
+        <div role="dialog" aria-modal="true" aria-label={`${active.call_type === "voice" ? "Voice" : "Video"} call with ${active.buyer_name}`} className="fixed inset-0 z-[70] flex items-center justify-center bg-navy-deep/90 sm:p-4">
           <CallStage
+            mode={toCallMode(active.call_type)}
             local={local}
             remote={remote}
             remoteIcon="user"
@@ -250,6 +257,8 @@ export function ShopCallDesk() {
           />
         </div>
       )}
+
+      {testMode && <CallTestLab mode={testMode} onClose={() => setTestMode(null)} />}
     </>
   );
 }
@@ -279,7 +288,7 @@ export function CallsList() {
 
   if (isLoading) return null;
   if (calls.length === 0) {
-    return <p className="rounded-2xl border border-dashed p-10 text-center text-muted-foreground">No video calls yet. Calls and scheduled call requests from buyers will appear here.</p>;
+    return <p className="rounded-2xl border border-dashed p-10 text-center text-muted-foreground">No calls yet. Video calls, voice calls and scheduled call requests from buyers will appear here.</p>;
   }
 
   return (
@@ -292,7 +301,10 @@ export function CallsList() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate font-semibold text-foreground">{c.buyer_name}</p>
-                <p className="text-xs text-muted-foreground">Requested {fmt(c.created_at)}</p>
+                <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                  {c.call_type === "voice" ? <Phone className="h-3 w-3" /> : <Video className="h-3 w-3" />}
+                  {c.call_type === "voice" ? "Voice" : "Video"} call · requested {fmt(c.created_at)}
+                </p>
               </div>
               <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold capitalize ${STATUS_STYLE[status] ?? "bg-secondary"}`}>{status}</span>
             </div>
