@@ -1,15 +1,17 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { callChannelName } from "./video-call-rules";
+import { callChannelName, callMediaConstraints, type CallMode } from "./video-call-rules";
 
 /**
- * One-to-one WebRTC call. Signalling messages travel over a Realtime broadcast
- * channel named after the call's secret room token.
+ * One-to-one WebRTC call. Signalling messages travel over a transport:
+ *  - real calls use a Realtime broadcast channel named after the call's secret room token
+ *  - the on-screen test uses an in-page transport so both sides run on one screen
+ * Flow:
  *  - shop (callee) joins after answering and repeats "ready" until it gets an offer
  *  - buyer (caller) answers each "ready" with a fresh offer tagged with an id
  *  - stale answers / ICE for old offers are ignored
  */
-type Signal =
+export type Signal =
   | { kind: "ready" }
   | { kind: "offer"; oid: string; sdp: RTCSessionDescriptionInit }
   | { kind: "answer"; oid: string; sdp: RTCSessionDescriptionInit }
@@ -17,9 +19,74 @@ type Signal =
   | { kind: "hangup" }
   | { kind: "decline" };
 
+export type SignalTransport = {
+  send: (msg: Signal) => void;
+  /** Start listening. `onReady` fires once messages can be sent. */
+  start: (onSignal: (msg: Signal) => void, onReady: () => void) => void;
+  close: () => void;
+};
+
 const ICE_SERVERS: RTCIceServer[] = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
 ];
+
+export function createRealtimeTransport(token: string): SignalTransport {
+  const channel: RealtimeChannel = supabase.channel(callChannelName(token), {
+    config: { broadcast: { self: false, ack: false } },
+  });
+  return {
+    send(msg) {
+      void channel.send({ type: "broadcast", event: "signal", payload: msg });
+    },
+    start(onSignal, onReady) {
+      channel.on("broadcast", { event: "signal" }, ({ payload }) => onSignal(payload as Signal));
+      channel.subscribe((status) => {
+        if (status === "SUBSCRIBED") onReady();
+      });
+    },
+    close() {
+      void supabase.removeChannel(channel);
+    },
+  };
+}
+
+/** Two linked transports for running buyer and shop on the same screen. */
+export function createLocalTransportPair(): [SignalTransport, SignalTransport] {
+  type Side = { handler: ((m: Signal) => void) | null; queue: Signal[]; closed: boolean };
+  const sides: [Side, Side] = [
+    { handler: null, queue: [], closed: false },
+    { handler: null, queue: [], closed: false },
+  ];
+  const make = (me: 0 | 1): SignalTransport => {
+    const other = sides[me === 0 ? 1 : 0];
+    return {
+      send(msg) {
+        if (sides[me].closed || other.closed) return;
+        const copy = JSON.parse(JSON.stringify(msg)) as Signal;
+        setTimeout(() => {
+          if (other.closed) return;
+          if (other.handler) other.handler(copy);
+          else other.queue.push(copy);
+        }, 0);
+      },
+      start(onSignal, onReady) {
+        const side = sides[me];
+        side.handler = onSignal;
+        const queued = side.queue;
+        side.queue = [];
+        setTimeout(() => {
+          queued.forEach(onSignal);
+          onReady();
+        }, 0);
+      },
+      close() {
+        sides[me].closed = true;
+        sides[me].handler = null;
+      },
+    };
+  };
+  return [make(0), make(1)];
+}
 
 export type PeerCallHandlers = {
   onRemoteStream: (s: MediaStream) => void;
@@ -32,17 +99,15 @@ export type PeerCallHandlers = {
 
 export type PeerCall = { hangup: () => void; close: () => void };
 
-export async function getCallMedia(): Promise<MediaStream> {
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't make video calls.");
+export async function getCallMedia(mode: CallMode = "video"): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't make calls.");
   try {
-    return await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: { echoCancellation: true, noiseSuppression: true },
-    });
+    return await navigator.mediaDevices.getUserMedia(callMediaConstraints(mode));
   } catch (e) {
+    if (mode === "voice") throw e;
     // No camera? Fall back to voice only.
     try {
-      return await navigator.mediaDevices.getUserMedia({ audio: true });
+      return await navigator.mediaDevices.getUserMedia(callMediaConstraints("voice"));
     } catch {
       throw e;
     }
@@ -54,12 +119,14 @@ export function stopStream(s: MediaStream | null | undefined) {
 }
 
 export function startPeerCall(opts: {
-  token: string;
+  token?: string;
+  transport?: SignalTransport;
   role: "buyer" | "shop";
   localStream: MediaStream;
   handlers: PeerCallHandlers;
 }): PeerCall {
-  const { token, role, localStream, handlers } = opts;
+  const { role, localStream, handlers } = opts;
+  const transport = opts.transport ?? createRealtimeTransport(opts.token ?? "");
   let pc: RTCPeerConnection | null = null;
   let currentOid = "";
   let pendingIce: RTCIceCandidateInit[] = [];
@@ -67,13 +134,7 @@ export function startPeerCall(opts: {
   let closed = false;
   let connectedOnce = false;
 
-  const channel: RealtimeChannel = supabase.channel(callChannelName(token), {
-    config: { broadcast: { self: false, ack: false } },
-  });
-
-  const send = (msg: Signal) => {
-    void channel.send({ type: "broadcast", event: "signal", payload: msg });
-  };
+  const send = (msg: Signal) => transport.send(msg);
 
   function newPeer(oid: string) {
     pc?.close();
@@ -108,9 +169,8 @@ export function startPeerCall(opts: {
     for (const c of list) await pc.addIceCandidate(c).catch(() => {});
   }
 
-  channel.on("broadcast", { event: "signal" }, async ({ payload }) => {
+  async function onSignal(msg: Signal) {
     if (closed) return;
-    const msg = payload as Signal;
     try {
       if (msg.kind === "hangup") return handlers.onHangup?.();
       if (msg.kind === "decline") return handlers.onDecline?.();
@@ -128,17 +188,15 @@ export function startPeerCall(opts: {
           await pc.setRemoteDescription(msg.sdp);
           await flushIce();
         }
-      } else {
-        if (msg.kind === "offer") {
-          if (readyTimer) clearInterval(readyTimer);
-          readyTimer = null;
-          const p = newPeer(msg.oid);
-          await p.setRemoteDescription(msg.sdp);
-          const answer = await p.createAnswer();
-          await p.setLocalDescription(answer);
-          send({ kind: "answer", oid: msg.oid, sdp: answer });
-          await flushIce();
-        }
+      } else if (msg.kind === "offer") {
+        if (readyTimer) clearInterval(readyTimer);
+        readyTimer = null;
+        const p = newPeer(msg.oid);
+        await p.setRemoteDescription(msg.sdp);
+        const answer = await p.createAnswer();
+        await p.setLocalDescription(answer);
+        send({ kind: "answer", oid: msg.oid, sdp: answer });
+        await flushIce();
       }
 
       if (msg.kind === "ice" && msg.oid === currentOid) {
@@ -146,16 +204,19 @@ export function startPeerCall(opts: {
         else pendingIce.push(msg.candidate);
       }
     } catch (err) {
-      console.error("Video call signalling error", err);
+      console.error("Call signalling error", err);
     }
-  });
+  }
 
-  channel.subscribe((status) => {
-    if (status === "SUBSCRIBED" && role === "shop" && !closed) {
-      send({ kind: "ready" });
-      readyTimer = setInterval(() => send({ kind: "ready" }), 2000);
-    }
-  });
+  transport.start(
+    (msg) => void onSignal(msg),
+    () => {
+      if (role === "shop" && !closed) {
+        send({ kind: "ready" });
+        readyTimer = setInterval(() => send({ kind: "ready" }), 2000);
+      }
+    },
+  );
 
   function close() {
     if (closed) return;
@@ -163,7 +224,7 @@ export function startPeerCall(opts: {
     if (readyTimer) clearInterval(readyTimer);
     pc?.close();
     pc = null;
-    void supabase.removeChannel(channel);
+    transport.close();
   }
 
   return {

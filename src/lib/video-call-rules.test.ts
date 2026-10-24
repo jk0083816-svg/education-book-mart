@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { displayCallStatus, formatSlot, isRinging, isShopOnline } from "./video-call-rules";
+import { callMediaConstraints, displayCallStatus, formatCallDuration, formatSlot, isRinging, isShopOnline, toCallMode } from "./video-call-rules";
+import { createLocalTransportPair } from "./peer-call";
 import { buildVideoCallRequestMessage } from "./whatsapp";
 
 describe("video call ringing", () => {
@@ -39,5 +40,45 @@ describe("offline call options", () => {
     expect(formatSlot(10)).toBe("10:00 AM");
     expect(formatSlot(12)).toBe("12:00 PM");
     expect(formatSlot(19)).toBe("7:00 PM");
+  });
+});
+
+describe("video and voice calls", () => {
+  it("turns on the camera and microphone for a video call", () => {
+    const c = callMediaConstraints("video");
+    expect(c.video).toBeTruthy();
+    expect(c.audio).toBeTruthy();
+  });
+
+  it("uses only the microphone for a voice call", () => {
+    const c = callMediaConstraints("voice");
+    expect(c.video).toBe(false);
+    expect(c.audio).toBeTruthy();
+  });
+
+  it("treats anything other than voice as a video call", () => {
+    expect(toCallMode("voice")).toBe("voice");
+    expect(toCallMode("video")).toBe("video");
+    expect(toCallMode(null)).toBe("video");
+  });
+
+  it("shows the call timer as minutes and seconds", () => {
+    expect(formatCallDuration(7_000)).toBe("0:07");
+    expect(formatCallDuration(754_000)).toBe("12:34");
+    expect(formatCallDuration(3_723_000)).toBe("1:02:03");
+  });
+});
+
+describe("on-screen test call link", () => {
+  it("passes messages to the other side only", async () => {
+    const [buyer, shop] = createLocalTransportPair();
+    const gotByShop: string[] = [];
+    const gotByBuyer: string[] = [];
+    shop.start((m) => gotByShop.push(m.kind), () => {});
+    buyer.start((m) => gotByBuyer.push(m.kind), () => {});
+    buyer.send({ kind: "hangup" });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(gotByShop).toEqual(["hangup"]);
+    expect(gotByBuyer).toEqual([]);
   });
 });

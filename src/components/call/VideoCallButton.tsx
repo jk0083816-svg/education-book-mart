@@ -1,4 +1,4 @@
-import { Video } from "lucide-react";
+import { Phone, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ShopStatus } from "@/lib/shop-presence";
@@ -39,13 +39,18 @@ export function VideoCallButton({ book, className }: { book?: CallBook; classNam
           <p className="mt-0.5 text-xs text-muted-foreground">
             {shopStatus === "offline"
               ? "Schedule a call or ask on WhatsApp — we'll show you the book live."
-              : "See the pages and print quality on a live video call before you buy."}
+              : "See the pages on a live video call, or just talk on a voice call, before you buy."}
           </p>
         </div>
       </div>
-      <Button variant="brand" size="lg" className="mt-3 w-full" onClick={() => openVideoCall(book)}>
-        <Video /> Talk to Shopkeeper (Video Call)
-      </Button>
+      <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+        <Button variant="brand" size="lg" className="w-full" onClick={() => openVideoCall(book, "video")}>
+          <Video /> Talk to Shopkeeper (Video Call)
+        </Button>
+        <Button variant="outline" size="lg" className="w-full border-primary/20 bg-card" onClick={() => openVideoCall(book, "voice")}>
+          <Phone /> Voice Call
+        </Button>
+      </div>
     </div>
   );
 }

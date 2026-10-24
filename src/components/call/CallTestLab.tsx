@@ -1,0 +1,360 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CheckCircle2, Circle, Headphones, Loader2, Phone, PhoneIncoming, PhoneOff, RotateCcw, Video, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { createLocalTransportPair, getCallMedia, startPeerCall, stopStream, type PeerCall, type SignalTransport } from "@/lib/peer-call";
+import type { CallMode } from "@/lib/video-call-rules";
+import { cn } from "@/lib/utils";
+import { CallStage } from "./CallStage";
+
+type Stage = "starting" | "ringing" | "incall" | "ended" | "declined" | "error";
+type Checks = { connected: boolean; buyerVideo: boolean; shopVideo: boolean; buyerSound: boolean; shopSound: boolean };
+const NO_CHECKS: Checks = { connected: false, buyerVideo: false, shopVideo: false, buyerSound: false, shopSound: false };
+
+/**
+ * On-screen call test: the buyer's screen and the shopkeeper's screen side by side,
+ * connected by a real call using this device's camera and microphone.
+ */
+export function CallTestLab({ mode: initialMode, onClose }: { mode: CallMode; onClose: () => void }) {
+  const [mode, setMode] = useState(initialMode);
+  const [run, setRun] = useState(0);
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Call test" className="fixed inset-0 z-[80] overflow-y-auto bg-navy-deep text-primary-foreground">
+      <TestRun
+        key={`${mode}-${run}`}
+        mode={mode}
+        onClose={onClose}
+        onRestart={(m) => {
+          setMode(m);
+          setRun((r) => r + 1);
+        }}
+      />
+    </div>
+  );
+}
+
+function TestRun({ mode, onClose, onRestart }: { mode: CallMode; onClose: () => void; onRestart: (m: CallMode) => void }) {
+  const [stage, setStage] = useState<Stage>("starting");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [checks, setChecks] = useState<Checks>(NO_CHECKS);
+
+  const [buyerLocal, setBuyerLocal] = useState<MediaStream | null>(null);
+  const [buyerRemote, setBuyerRemote] = useState<MediaStream | null>(null);
+  const [shopLocal, setShopLocal] = useState<MediaStream | null>(null);
+  const [shopRemote, setShopRemote] = useState<MediaStream | null>(null);
+  const [live, setLive] = useState(false);
+  const [buyerMuted, setBuyerMuted] = useState(false);
+  const [shopMuted, setShopMuted] = useState(false);
+  const [buyerCamOff, setBuyerCamOff] = useState(false);
+  const [shopCamOff, setShopCamOff] = useState(false);
+  const [buyerSpeakerOff, setBuyerSpeakerOff] = useState(false);
+  const [shopSpeakerOff, setShopSpeakerOff] = useState(true);
+
+  const buyerPeer = useRef<PeerCall | null>(null);
+  const shopPeer = useRef<PeerCall | null>(null);
+  const shopTransport = useRef<SignalTransport | null>(null);
+  const streams = useRef<MediaStream[]>([]);
+
+  const mark = (k: keyof Checks) => setChecks((c) => (c[k] ? c : { ...c, [k]: true }));
+
+  const stopAll = useCallback(() => {
+    buyerPeer.current?.close();
+    shopPeer.current?.close();
+    shopTransport.current?.close();
+    buyerPeer.current = null;
+    shopPeer.current = null;
+    streams.current.forEach(stopStream);
+    streams.current = [];
+    setLive(false);
+    setBuyerRemote(null);
+    setShopRemote(null);
+  }, []);
+
+  // Buyer places the call as soon as the test opens.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      let stream: MediaStream;
+      try {
+        stream = await getCallMedia(mode);
+      } catch {
+        if (!cancelled) {
+          setError(mode === "voice" ? "Please allow microphone access in your browser, then try again." : "Please allow camera and microphone access in your browser, then try again.");
+          setStage("error");
+        }
+        return;
+      }
+      if (cancelled) return stopStream(stream);
+      if (mode === "video" && stream.getVideoTracks().length === 0) setNotice("No camera found on this device, so only sound is being tested.");
+      streams.current.push(stream);
+      setBuyerLocal(stream);
+
+      const [buyerSide, shopSide] = createLocalTransportPair();
+      shopTransport.current = shopSide;
+      buyerPeer.current = startPeerCall({
+        transport: buyerSide,
+        role: "buyer",
+        localStream: stream,
+        handlers: {
+          onRemoteStream: (s) => {
+            setBuyerRemote(new MediaStream(s.getTracks()));
+            if (s.getVideoTracks().length > 0) mark("buyerVideo");
+          },
+          onConnected: () => {
+            setLive(true);
+            mark("connected");
+          },
+          onHangup: () => {
+            stopAll();
+            setStage("ended");
+          },
+          onDecline: () => {
+            stopAll();
+            setStage("declined");
+          },
+          onFailed: () => {
+            stopAll();
+            setError("The call could not connect on this device.");
+            setStage("error");
+          },
+        },
+      });
+      setStage("ringing");
+    })();
+    return () => {
+      cancelled = true;
+      stopAll();
+    };
+  }, [mode, stopAll]);
+
+  function answer() {
+    if (!buyerLocal || !shopTransport.current) return;
+    const stream = buyerLocal.clone();
+    streams.current.push(stream);
+    setShopLocal(stream);
+    setStage("incall");
+    shopPeer.current = startPeerCall({
+      transport: shopTransport.current,
+      role: "shop",
+      localStream: stream,
+      handlers: {
+        onRemoteStream: (s) => {
+          setShopRemote(new MediaStream(s.getTracks()));
+          if (s.getVideoTracks().length > 0) mark("shopVideo");
+        },
+        onHangup: () => {
+          stopAll();
+          setStage("ended");
+        },
+      },
+    });
+  }
+
+  function decline() {
+    shopTransport.current?.send({ kind: "decline" });
+  }
+
+  function endFrom(side: "buyer" | "shop") {
+    const peer = side === "buyer" ? buyerPeer.current : shopPeer.current;
+    if (peer) peer.hangup();
+    else {
+      stopAll();
+      setStage("ended");
+    }
+  }
+
+  const toggle = (stream: MediaStream | null, kind: "audio" | "video", off: boolean) =>
+    (kind === "audio" ? stream?.getAudioTracks() : stream?.getVideoTracks())?.forEach((t) => (t.enabled = !off));
+
+  const isVoice = mode === "voice";
+  const finished = stage === "ended" || stage === "declined" || stage === "error";
+  const ModeIcon = isVoice ? Phone : Video;
+
+  const list: { key: keyof Checks; label: string }[] = [
+    { key: "connected", label: "Call connected" },
+    ...(!isVoice
+      ? ([
+          { key: "buyerVideo", label: "Buyer sees shopkeeper's face" },
+          { key: "shopVideo", label: "Shopkeeper sees buyer's face" },
+        ] as const)
+      : []),
+    { key: "buyerSound", label: "Buyer hears shopkeeper" },
+    { key: "shopSound", label: "Shopkeeper hears buyer" },
+  ];
+
+  const stageClass = "h-[46dvh] min-h-[300px] w-full rounded-2xl lg:h-[62vh]";
+
+  return (
+    <div className="mx-auto flex min-h-full max-w-7xl flex-col px-4 py-5 sm:py-6">
+      <div className="flex items-start gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-brand shadow-brand">
+          <ModeIcon className="h-5 w-5 text-brand-foreground" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-2xl font-bold">Test {isVoice ? "voice" : "video"} call</h2>
+          <p className="text-sm text-primary-foreground/70">
+            Both sides of a real call on one screen, using this device's {isVoice ? "microphone" : "camera and microphone"}. Speak and watch the orange sound bars move.
+          </p>
+        </div>
+        <button onClick={onClose} aria-label="Close test" className="rounded-full p-2 text-primary-foreground/70 hover:bg-primary-foreground/10">
+          <X className="h-6 w-6" />
+        </button>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div role="radiogroup" aria-label="Test type" className="inline-flex rounded-full bg-primary-foreground/10 p-1">
+          {(["video", "voice"] as const).map((m) => (
+            <button
+              key={m}
+              role="radio"
+              aria-checked={mode === m}
+              onClick={() => mode !== m && onRestart(m)}
+              className={cn("flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition", mode === m ? "bg-brand text-brand-foreground" : "text-primary-foreground/80 hover:text-primary-foreground")}
+            >
+              {m === "voice" ? <Phone className="h-4 w-4" /> : <Video className="h-4 w-4" />}
+              {m === "voice" ? "Voice call" : "Video call"}
+            </button>
+          ))}
+        </div>
+        <p className="flex items-center gap-1.5 text-xs text-primary-foreground/60">
+          <Headphones className="h-4 w-4" /> Headphones give the clearest test. The shopkeeper's speaker starts off so you don't hear yourself twice.
+        </p>
+      </div>
+
+      {notice && <p className="mt-3 rounded-lg bg-brand/15 px-3 py-2 text-sm text-brand">{notice}</p>}
+
+      {finished ? (
+        <div className="mx-auto mt-10 w-full max-w-md rounded-3xl bg-card p-6 text-center text-card-foreground shadow-lift sm:p-8">
+          <h3 className="text-2xl font-bold text-primary">
+            {stage === "error" ? "Test couldn't run" : stage === "declined" ? "Call declined" : "Test call ended"}
+          </h3>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {stage === "error" ? error : stage === "declined" ? "The buyer saw the \"shopkeeper is busy\" screen." : "Here's what worked:"}
+          </p>
+          {stage === "ended" && <Checklist list={list} checks={checks} tone="light" className="mt-4 text-left" />}
+          <div className="mt-6 grid gap-3">
+            <Button variant="brand" size="lg" onClick={() => onRestart(mode)}><RotateCcw /> Test again</Button>
+            <Button variant="outline" size="lg" onClick={() => onRestart(isVoice ? "video" : "voice")}>
+              {isVoice ? <Video /> : <Phone />} Test {isVoice ? "video" : "voice"} call instead
+            </Button>
+            <Button variant="ghost" size="lg" onClick={onClose}>Close</Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="mt-4 grid flex-1 gap-4 lg:grid-cols-2">
+            <Panel label="Buyer's screen">
+              <CallStage
+                mode={mode}
+                local={buyerLocal}
+                remote={buyerRemote}
+                remoteName="Education Book Mart"
+                remoteDetail="Test call"
+                statusText={stage === "starting" ? "Starting..." : "Connecting to Shopkeeper..."}
+                live={live && stage === "incall"}
+                muted={buyerMuted}
+                camOff={buyerCamOff}
+                onToggleMute={() => {
+                  toggle(buyerLocal, "audio", !buyerMuted);
+                  setBuyerMuted(!buyerMuted);
+                }}
+                onToggleCam={() => {
+                  toggle(buyerLocal, "video", !buyerCamOff);
+                  setBuyerCamOff(!buyerCamOff);
+                }}
+                speakerOff={buyerSpeakerOff}
+                onToggleSpeaker={() => setBuyerSpeakerOff((v) => !v)}
+                onRemoteSound={() => mark("buyerSound")}
+                onEnd={() => endFrom("buyer")}
+                className={stageClass}
+              />
+            </Panel>
+
+            <Panel label="Shopkeeper's screen">
+              {stage === "incall" ? (
+                <CallStage
+                  mode={mode}
+                  local={shopLocal}
+                  remote={shopRemote}
+                  remoteIcon="user"
+                  remoteName="Test Buyer"
+                  remoteDetail="Test call"
+                  statusText="Connecting to buyer..."
+                  live={live}
+                  muted={shopMuted}
+                  camOff={shopCamOff}
+                  onToggleMute={() => {
+                    toggle(shopLocal, "audio", !shopMuted);
+                    setShopMuted(!shopMuted);
+                  }}
+                  onToggleCam={() => {
+                    toggle(shopLocal, "video", !shopCamOff);
+                    setShopCamOff(!shopCamOff);
+                  }}
+                  speakerOff={shopSpeakerOff}
+                  onToggleSpeaker={() => setShopSpeakerOff((v) => !v)}
+                  onRemoteSound={() => mark("shopSound")}
+                  onEnd={() => endFrom("shop")}
+                  className={stageClass}
+                />
+              ) : (
+                <div className={cn(stageClass, "flex items-center justify-center bg-primary/40 p-4")}>
+                  {stage === "starting" ? (
+                    <Loader2 className="h-8 w-8 animate-spin text-brand" />
+                  ) : (
+                    <div className="w-full max-w-sm rounded-2xl bg-navy-deep p-5 shadow-lift ring-2 ring-brand">
+                      <div className="flex items-center gap-3">
+                        <span className="relative flex h-12 w-12 items-center justify-center">
+                          <span className="absolute inset-0 animate-ping rounded-full bg-brand/50" />
+                          <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-brand"><PhoneIncoming className="h-6 w-6 text-brand-foreground" /></span>
+                        </span>
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-wider text-brand">Incoming {isVoice ? "voice" : "video"} call</p>
+                          <p className="text-lg font-bold">Test Buyer</p>
+                        </div>
+                      </div>
+                      <div className="mt-4 grid grid-cols-2 gap-3">
+                        <Button variant="outline" className="border-primary-foreground/30 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" onClick={decline}>
+                          <PhoneOff /> Decline
+                        </Button>
+                        <Button variant="brand" onClick={answer}><ModeIcon /> Answer</Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </Panel>
+          </div>
+
+          <Checklist list={list} checks={checks} tone="dark" className="mt-4 rounded-2xl bg-primary-foreground/5 p-4 sm:flex sm:flex-wrap sm:gap-x-6" />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Panel({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <p className="mb-2 text-xs font-bold uppercase tracking-wider text-brand">{label}</p>
+      {children}
+    </section>
+  );
+}
+
+function Checklist({ list, checks, tone, className }: { list: { key: keyof Checks; label: string }[]; checks: Checks; tone: "dark" | "light"; className?: string }) {
+  return (
+    <ul className={cn("grid gap-2 text-sm", className)}>
+      {list.map((i) => (
+        <li key={i.key} className="flex items-center gap-2">
+          {checks[i.key] ? (
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
+          ) : (
+            <Circle className={cn("h-5 w-5 shrink-0", tone === "dark" ? "text-primary-foreground/30" : "text-muted-foreground/50")} />
+          )}
+          <span className={checks[i.key] ? "font-semibold" : tone === "dark" ? "text-primary-foreground/60" : "text-muted-foreground"}>{i.label}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

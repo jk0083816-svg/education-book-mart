@@ -35,3 +35,26 @@ export function formatSlot(hour: number): string {
   const h = hour % 12 === 0 ? 12 : hour % 12;
   return `${h}:00 ${hour < 12 ? "AM" : "PM"}`;
 }
+
+/** A call is either a video call (camera + microphone) or a voice call (microphone only). */
+export type CallMode = "video" | "voice";
+
+export function toCallMode(v: unknown): CallMode {
+  return v === "voice" ? "voice" : "video";
+}
+
+/** What to ask the browser for: voice calls never turn the camera on. */
+export function callMediaConstraints(mode: CallMode): MediaStreamConstraints {
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  if (mode === "voice") return { audio, video: false };
+  return { audio, video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } } };
+}
+
+/** Call timer, e.g. 0:07, 12:34, 1:02:03. */
+export function formatCallDuration(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}

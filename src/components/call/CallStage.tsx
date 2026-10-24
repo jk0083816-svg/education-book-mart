@@ -1,8 +1,10 @@
-import { useEffect, useRef } from "react";
-import { Maximize2, Mic, MicOff, PhoneOff, ShoppingBag, Store, User, Video, VideoOff } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Maximize2, Mic, MicOff, Phone, PhoneOff, ShoppingBag, Store, User, Video, VideoOff, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatCallDuration, type CallMode } from "@/lib/video-call-rules";
 
-function StreamVideo({ stream, muted, mirrored, className }: { stream: MediaStream; muted?: boolean; mirrored?: boolean; className?: string }) {
+/** Silent video element: picture only. Sound is played by RemoteAudio. */
+function StreamVideo({ stream, mirrored, className }: { stream: MediaStream; mirrored?: boolean; className?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = ref.current;
@@ -11,10 +13,107 @@ function StreamVideo({ stream, muted, mirrored, className }: { stream: MediaStre
       void v.play().catch(() => {});
     }
   }, [stream]);
-  return <video ref={ref} autoPlay playsInline muted={muted} className={cn("h-full w-full object-cover", mirrored && "-scale-x-100", className)} />;
+  return <video ref={ref} autoPlay playsInline muted className={cn("h-full w-full object-cover", mirrored && "-scale-x-100", className)} />;
+}
+
+/** Plays the other person's voice. Shows a tap-to-listen button if the browser blocks autoplay. */
+function RemoteAudio({ stream, off }: { stream: MediaStream; off: boolean }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    const a = ref.current;
+    if (!a) return;
+    if (a.srcObject !== stream) a.srcObject = stream;
+    a.muted = off;
+    if (!off) a.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
+  }, [stream, off]);
+  return (
+    <>
+      <audio ref={ref} autoPlay playsInline />
+      {blocked && !off && (
+        <button
+          type="button"
+          onClick={() => ref.current?.play().then(() => setBlocked(false)).catch(() => {})}
+          className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-brand px-5 py-3 text-sm font-bold text-brand-foreground shadow-brand"
+        >
+          <Volume2 className="mr-2 inline h-4 w-4" /> Tap to hear the call
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Live sound bars for a stream. Calls onSound once real sound is detected. */
+export function SoundBars({ stream, className, onSound }: { stream: MediaStream | null; className?: string | undefined; onSound?: (() => void) | undefined }) {
+  const barsRef = useRef<HTMLSpanElement>(null);
+  const soundRef = useRef(onSound);
+  soundRef.current = onSound;
+
+  useEffect(() => {
+    if (!stream || stream.getAudioTracks().length === 0) return;
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    const ctx = new Ctor();
+    const src = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    src.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    let raf = 0;
+    let reported = false;
+    const tick = () => {
+      analyser.getByteTimeDomainData(data);
+      let peak = 0;
+      for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
+      const level = Math.min(1, peak / 50);
+      if (!reported && level > 0.12) {
+        reported = true;
+        soundRef.current?.();
+      }
+      const bars = barsRef.current?.children;
+      if (bars) {
+        for (let i = 0; i < bars.length; i++) {
+          const shape = [0.55, 0.85, 1, 0.85, 0.55][i] ?? 1;
+          (bars[i] as HTMLElement).style.transform = `scaleY(${Math.max(0.15, level * shape)})`;
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    void ctx.resume().catch(() => {});
+    tick();
+    return () => {
+      cancelAnimationFrame(raf);
+      src.disconnect();
+      void ctx.close().catch(() => {});
+    };
+  }, [stream]);
+
+  return (
+    <span ref={barsRef} aria-hidden className={cn("inline-flex h-5 items-center gap-0.5", className)}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <span key={i} className="h-full w-1 origin-center scale-y-[0.15] rounded-full bg-current transition-transform duration-75" />
+      ))}
+    </span>
+  );
+}
+
+function useCallTimer(live: boolean) {
+  const [start, setStart] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live) {
+      setStart(null);
+      return;
+    }
+    setStart(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [live]);
+  return start === null ? null : formatCallDuration(now - start);
 }
 
 type Props = {
+  mode: CallMode;
   local: MediaStream | null;
   remote: MediaStream | null;
   remoteName: string;
@@ -28,54 +127,73 @@ type Props = {
   onToggleCam: () => void;
   onEnd: () => void;
   onBuyNow?: (() => void) | undefined;
+  /** Shows a speaker button when given. */
+  speakerOff?: boolean | undefined;
+  onToggleSpeaker?: (() => void) | undefined;
+  onRemoteSound?: (() => void) | undefined;
   compact?: boolean | undefined;
   onExpand?: (() => void) | undefined;
   className?: string | undefined;
 };
 
 export function CallStage(p: Props) {
-  const remoteHasVideo = !!p.remote && p.remote.getVideoTracks().length > 0;
-  const localHasVideo = !!p.local && p.local.getVideoTracks().length > 0;
+  const isVoice = p.mode === "voice";
+  const remoteHasVideo = !isVoice && !!p.remote && p.remote.getVideoTracks().length > 0;
+  const localHasVideo = !isVoice && !!p.local && p.local.getVideoTracks().length > 0;
   const RemoteIcon = p.remoteIcon === "user" ? User : Store;
+  const timer = useCallTimer(p.live);
 
   return (
     <div className={cn("relative overflow-hidden bg-navy-deep text-primary-foreground", p.className)}>
-      {/* Other person's video */}
-      {p.remote && <StreamVideo stream={p.remote} className={remoteHasVideo ? "" : "hidden"} />}
+      {p.remote && <RemoteAudio stream={p.remote} off={!!p.speakerOff} />}
+
+      {/* Other person's face */}
+      {p.remote && remoteHasVideo && <StreamVideo stream={p.remote} />}
       {!remoteHasVideo && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 pb-16 text-center">
           <span className="relative flex h-24 w-24 items-center justify-center sm:h-28 sm:w-28">
-            {!p.live && <span className="absolute inset-0 animate-ping rounded-full bg-brand/40" />}
+            {(!p.live || isVoice) && <span className={cn("absolute inset-0 rounded-full bg-brand/40", p.live ? "animate-pulse" : "animate-ping")} />}
             <span className="relative flex h-full w-full items-center justify-center rounded-full bg-gradient-brand shadow-brand">
               <RemoteIcon className="h-11 w-11 text-brand-foreground" />
             </span>
           </span>
           {!p.compact && (
             <div>
-              <p className="font-display text-2xl font-bold">{p.statusText}</p>
-              <p className="mt-1 text-sm text-primary-foreground/70">{p.remoteName}</p>
+              <p className="font-display text-2xl font-bold">{p.live && isVoice ? p.remoteName : p.statusText}</p>
+              <p className="mt-1 text-sm text-primary-foreground/70">
+                {p.live && isVoice ? (p.remoteDetail ?? "Voice call") : p.remoteName}
+              </p>
+              {p.live && (
+                <div className="mt-4 flex items-center justify-center gap-3 text-brand">
+                  <SoundBars stream={p.remote} className="h-7" onSound={p.onRemoteSound} />
+                  <span className="font-mono text-lg font-semibold text-primary-foreground">{timer}</span>
+                  <SoundBars stream={p.remote} className="h-7" />
+                </div>
+              )}
             </div>
           )}
         </div>
       )}
+      {remoteHasVideo && p.live && p.onRemoteSound && <SoundBars stream={p.remote} className="hidden" onSound={p.onRemoteSound} />}
 
       {/* Name / live badge */}
-      <div className="absolute left-3 top-3 flex max-w-[60%] items-center gap-2">
+      <div className="absolute left-3 top-3 flex max-w-[65%] items-center gap-2">
         <span className={cn("flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider", p.live ? "bg-destructive text-destructive-foreground" : "bg-primary-foreground/15")}>
-          <span className={cn("h-1.5 w-1.5 rounded-full bg-current", p.live && "animate-pulse")} />
-          {p.live ? "Live" : "Calling"}
+          {isVoice ? <Phone className="h-3 w-3" /> : <Video className="h-3 w-3" />}
+          {p.live ? (timer ?? "Live") : "Calling"}
         </span>
-        {!p.compact && (
-          <span className="truncate rounded-full bg-navy-deep/60 px-2.5 py-1 text-xs font-semibold backdrop-blur">
-            {p.remoteName}{p.remoteDetail ? ` · ${p.remoteDetail}` : ""}
+        {!p.compact && remoteHasVideo && (
+          <span className="flex min-w-0 items-center gap-2 rounded-full bg-navy-deep/60 px-2.5 py-1 text-xs font-semibold backdrop-blur">
+            <span className="truncate">{p.remoteName}{p.remoteDetail ? ` · ${p.remoteDetail}` : ""}</span>
+            <SoundBars stream={p.remote} className="h-3 shrink-0 text-brand" />
           </span>
         )}
       </div>
 
-      {/* Self preview */}
-      {!p.compact && (
-        <div className="absolute right-3 top-3 aspect-[3/4] w-24 overflow-hidden rounded-xl bg-primary shadow-lift ring-2 ring-primary-foreground/70 sm:w-36">
-          {p.local && localHasVideo && <StreamVideo stream={p.local} muted mirrored className={p.camOff ? "invisible" : ""} />}
+      {/* Self preview (video calls only) */}
+      {!p.compact && !isVoice && (
+        <div className="absolute right-3 top-3 aspect-[3/4] w-24 overflow-hidden rounded-xl bg-primary shadow-lift ring-2 ring-primary-foreground/70 sm:w-32">
+          {p.local && localHasVideo && <StreamVideo stream={p.local} mirrored className={p.camOff ? "invisible" : ""} />}
           {(p.camOff || !localHasVideo) && (
             <div className="absolute inset-0 flex items-center justify-center"><VideoOff className="h-6 w-6 text-primary-foreground/70" /></div>
           )}
@@ -84,7 +202,7 @@ export function CallStage(p: Props) {
       )}
 
       {/* Controls */}
-      <div className={cn("absolute inset-x-0 bottom-0 flex items-center justify-center gap-3 bg-gradient-to-t from-navy-deep via-navy-deep/70 to-transparent px-3", p.compact ? "pb-2 pt-6" : "pb-5 pt-12 sm:gap-4")}>
+      <div className={cn("absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 bg-gradient-to-t from-navy-deep via-navy-deep/70 to-transparent px-3", p.compact ? "pb-2 pt-6" : "pb-5 pt-12 sm:gap-4")}>
         {p.compact ? (
           <>
             <RoundButton label="Open call" onClick={p.onExpand}><Maximize2 /></RoundButton>
@@ -95,9 +213,16 @@ export function CallStage(p: Props) {
             <RoundButton label={p.muted ? "Unmute microphone" : "Mute microphone"} active={p.muted} onClick={p.onToggleMute}>
               {p.muted ? <MicOff /> : <Mic />}
             </RoundButton>
-            <RoundButton label={p.camOff ? "Turn camera on" : "Turn camera off"} active={p.camOff} onClick={p.onToggleCam} disabled={!localHasVideo}>
-              {p.camOff ? <VideoOff /> : <Video />}
-            </RoundButton>
+            {!isVoice && (
+              <RoundButton label={p.camOff ? "Turn camera on" : "Turn camera off"} active={p.camOff} onClick={p.onToggleCam} disabled={!localHasVideo}>
+                {p.camOff ? <VideoOff /> : <Video />}
+              </RoundButton>
+            )}
+            {p.onToggleSpeaker && (
+              <RoundButton label={p.speakerOff ? "Turn speaker on" : "Turn speaker off"} active={p.speakerOff} onClick={p.onToggleSpeaker}>
+                {p.speakerOff ? <VolumeX /> : <Volume2 />}
+              </RoundButton>
+            )}
             <RoundButton label="End call" tone="end" onClick={p.onEnd}><PhoneOff /></RoundButton>
             {p.onBuyNow && (
               <button
@@ -114,7 +239,7 @@ export function CallStage(p: Props) {
   );
 }
 
-function RoundButton({ children, label, onClick, active, tone, disabled }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean; tone?: "end"; disabled?: boolean }) {
+function RoundButton({ children, label, onClick, active, tone, disabled }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean | undefined; tone?: "end"; disabled?: boolean }) {
   return (
     <button
       type="button"
