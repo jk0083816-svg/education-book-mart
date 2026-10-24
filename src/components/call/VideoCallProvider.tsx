@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, CheckCircle2, Loader2, MessageCircle, PhoneMissed, ShoppingBag, Video, X } from "lucide-react";
+import { CalendarClock, CheckCircle2, Loader2, MessageCircle, Phone, PhoneMissed, ShoppingBag, Video, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,8 @@ import { useCart, type CartItem } from "@/lib/cart";
 import { getCallMedia, startPeerCall, stopStream, type PeerCall } from "@/lib/peer-call";
 import { useShopPresence, type ShopStatus } from "@/lib/shop-presence";
 import { storeBasicsQuery } from "@/lib/store.functions";
-import { CALL_SLOT_HOURS, formatSlot, RING_TIMEOUT_MS } from "@/lib/video-call-rules";
+import { CALL_SLOT_HOURS, formatSlot, RING_TIMEOUT_MS, type CallMode } from "@/lib/video-call-rules";
+import { cn } from "@/lib/utils";
 import { buildVideoCallRequestMessage, buildWhatsAppLink } from "@/lib/whatsapp";
 import { CallStage } from "./CallStage";
 
@@ -20,7 +21,7 @@ export type CallBook = Omit<CartItem, "quantity">;
 
 type Phase = "idle" | "form" | "connecting" | "incall" | "ended" | "offline" | "noanswer" | "declined" | "scheduled";
 
-type Ctx = { shopStatus: ShopStatus; openVideoCall: (book?: CallBook) => void };
+type Ctx = { shopStatus: ShopStatus; openVideoCall: (book?: CallBook, mode?: CallMode) => void };
 const VideoCallContext = createContext<Ctx | null>(null);
 
 const CALLER_KEY = "ebm-caller-v1";
@@ -33,6 +34,7 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
 
   const [phase, setPhase] = useState<Phase>("idle");
   const [book, setBook] = useState<CallBook | null>(null);
+  const [mode, setMode] = useState<CallMode>("video");
   const [minimized, setMinimized] = useState(false);
   const [local, setLocal] = useState<MediaStream | null>(null);
   const [remote, setRemote] = useState<MediaStream | null>(null);
@@ -81,12 +83,13 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
   }, [finish]);
 
   const openVideoCall = useCallback(
-    (b?: CallBook) => {
+    (b?: CallBook, m: CallMode = "video") => {
       if (callRef.current) {
         setMinimized(false);
         return;
       }
       setBook(b ?? null);
+      setMode(m);
       setError(null);
       setMinimized(false);
       try {
@@ -112,14 +115,18 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
 
     let stream: MediaStream;
     try {
-      stream = await getCallMedia();
+      stream = await getCallMedia(mode);
     } catch {
       setBusy(false);
-      setError("Please allow camera and microphone access in your browser to start the video call.");
+      setError(
+        mode === "voice"
+          ? "Please allow microphone access in your browser to start the voice call."
+          : "Please allow camera and microphone access in your browser to start the video call.",
+      );
       return;
     }
 
-    const { data, error: rpcError } = await supabase.rpc("request_video_call", { _name: name, _phone: phone, ...(book ? { _book_id: book.id } : {}) });
+    const { data, error: rpcError } = await supabase.rpc("request_video_call", { _name: name, _phone: phone, _call_type: mode, ...(book ? { _book_id: book.id } : {}) });
     if (rpcError) {
       stopStream(stream);
       setBusy(false);
@@ -150,7 +157,7 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
         onHangup: () => finish("ended", undefined, false),
         onDecline: () => finish("declined", undefined, false),
         onFailed: () => {
-          toast.error("The video connection dropped", { description: "Please try again or message us on WhatsApp." });
+          toast.error("The call connection dropped", { description: "Please try again or message us on WhatsApp." });
           finish("ended", "ended");
         },
       },
@@ -210,7 +217,7 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
         <div
           role="dialog"
           aria-modal={!minimized}
-          aria-label="Video call with the shopkeeper"
+          aria-label={mode === "voice" ? "Voice call with the shopkeeper" : "Video call with the shopkeeper"}
           className={
             minimized
               ? "fixed bottom-4 right-4 z-[60] w-44 overflow-hidden rounded-2xl shadow-lift ring-2 ring-brand sm:w-60"
@@ -222,11 +229,12 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
         >
           {inCall ? (
             <CallStage
+              mode={mode}
               local={local}
               remote={remote}
               remoteName="Education Book Mart"
               remoteDetail={book?.title}
-              statusText={phase === "connecting" ? "Connecting to Shopkeeper..." : "Starting video..."}
+              statusText={phase === "connecting" ? "Connecting to Shopkeeper..." : mode === "voice" ? "Starting voice call..." : "Starting video..."}
               live={live}
               muted={muted}
               camOff={camOff}
@@ -247,12 +255,38 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
               {phase === "form" && (
                 <form onSubmit={startCall}>
                   <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-brand shadow-brand">
-                    <Video className="h-7 w-7 text-brand-foreground" />
+                    {mode === "voice" ? <Phone className="h-7 w-7 text-brand-foreground" /> : <Video className="h-7 w-7 text-brand-foreground" />}
                   </span>
                   <h2 className="mt-4 text-2xl font-bold text-primary">Talk to the Shopkeeper</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    See the book live on a video call before you buy. Free, right here in your browser.
+                    {mode === "voice"
+                      ? "Ask about the book on a voice call before you buy. Free, right here in your browser."
+                      : "See the book live on a video call before you buy. Free, right here in your browser."}
                   </p>
+                  <div role="radiogroup" aria-label="Call type" className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-secondary p-1.5">
+                    {([
+                      { value: "video", label: "Video call", hint: "Face + voice", Icon: Video },
+                      { value: "voice", label: "Voice call", hint: "Voice only", Icon: Phone },
+                    ] as const).map((o) => (
+                      <button
+                        key={o.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={mode === o.value}
+                        onClick={() => setMode(o.value)}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition",
+                          mode === o.value ? "bg-card shadow-card ring-2 ring-brand" : "text-muted-foreground hover:bg-card/60",
+                        )}
+                      >
+                        <o.Icon className={cn("h-5 w-5 shrink-0", mode === o.value ? "text-brand" : "")} />
+                        <span>
+                          <span className="block text-sm font-semibold text-foreground">{o.label}</span>
+                          <span className="block text-xs text-muted-foreground">{o.hint}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                   {book && <BookChip title={book.title} />}
                   <div className="mt-5 grid gap-4">
                     <div>
@@ -266,9 +300,11 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
                   </div>
                   {error && <p className="mt-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
                   <Button type="submit" variant="brand" size="lg" className="mt-6 w-full" disabled={busy}>
-                    {busy ? <Loader2 className="animate-spin" /> : <Video />} Start video call
+                    {busy ? <Loader2 className="animate-spin" /> : mode === "voice" ? <Phone /> : <Video />} {mode === "voice" ? "Start voice call" : "Start video call"}
                   </Button>
-                  <p className="mt-3 text-center text-xs text-muted-foreground">Your browser will ask to use your camera and microphone.</p>
+                  <p className="mt-3 text-center text-xs text-muted-foreground">
+                    {mode === "voice" ? "Your browser will ask to use your microphone." : "Your browser will ask to use your camera and microphone."}
+                  </p>
                 </form>
               )}
 
@@ -297,7 +333,7 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
 
               {phase === "ended" && (
                 <div className="py-4 text-center">
-                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary-soft"><Video className="h-7 w-7 text-primary" /></span>
+                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary-soft">{mode === "voice" ? <Phone className="h-7 w-7 text-primary" /> : <Video className="h-7 w-7 text-primary" />}</span>
                   <h2 className="mt-4 text-2xl font-bold text-primary">Call ended</h2>
                   <p className="mt-2 text-sm text-muted-foreground">Thanks for talking to us! Ready to order? Pay with Cash on Delivery.</p>
                   <div className="mt-6 grid gap-3">
