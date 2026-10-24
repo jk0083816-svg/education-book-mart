@@ -305,6 +305,11 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
                   <p className="mt-3 text-center text-xs text-muted-foreground">
                     {mode === "voice" ? "Your browser will ask to use your microphone." : "Your browser will ask to use your camera and microphone."}
                   </p>
+                  <p className="mt-1 text-center text-xs">
+                    <a href={`/call-test${mode === "voice" ? "?mode=voice" : ""}`} target="_blank" rel="noreferrer" className="font-semibold text-brand underline-offset-2 hover:underline">
+                      Test your {mode === "voice" ? "microphone and speaker" : "camera and sound"} first
+                    </a>
+                  </p>
                 </form>
               )}
 
