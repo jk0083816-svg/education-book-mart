@@ -185,6 +185,7 @@ export type Database = {
           book_title: string | null
           buyer_name: string
           buyer_phone: string
+          call_type: string
           created_at: string
           ended_at: string | null
           id: string
@@ -199,6 +200,7 @@ export type Database = {
           book_title?: string | null
           buyer_name: string
           buyer_phone: string
+          call_type?: string
           created_at?: string
           ended_at?: string | null
           id?: string
@@ -213,6 +215,7 @@ export type Database = {
           book_title?: string | null
           buyer_name?: string
           buyer_phone?: string
+          call_type?: string
           created_at?: string
           ended_at?: string | null
           id?: string
@@ -260,7 +263,12 @@ export type Database = {
         Returns: Json
       }
       request_video_call: {
-        Args: { _book_id?: string; _name: string; _phone: string }
+        Args: {
+          _book_id?: string
+          _call_type?: string
+          _name: string
+          _phone: string
+        }
         Returns: Json
       }
       schedule_video_call: {
