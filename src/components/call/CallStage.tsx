@@ -44,7 +44,7 @@ function RemoteAudio({ stream, off }: { stream: MediaStream; off: boolean }) {
 }
 
 /** Live sound bars for a stream. Calls onSound once real sound is detected. */
-export function SoundBars({ stream, className, onSound }: { stream: MediaStream | null; className?: string; onSound?: () => void }) {
+export function SoundBars({ stream, className, onSound }: { stream: MediaStream | null; className?: string | undefined; onSound?: (() => void) | undefined }) {
   const barsRef = useRef<HTMLSpanElement>(null);
   const soundRef = useRef(onSound);
   soundRef.current = onSound;
