@@ -173,10 +173,21 @@ function TestRun({
 
   function answer() {
     if (!buyerLocal || !shopTransport.current) return;
-    const stream = buyerLocal.clone();
+    let stream: MediaStream;
+    try {
+      // Simulated test: the shopkeeper gets their own pretend face and voice.
+      stream = usingSim ? createSimulatedStream(mode, "shop") : buyerLocal.clone();
+    } catch {
+      stream = buyerLocal.clone();
+    }
     streams.current.push(stream);
     setShopLocal(stream);
     setStage("incall");
+    connectTimer.current = setTimeout(() => {
+      stopAll();
+      setError("The call took too long to connect on this device. Check your internet connection, then test again.");
+      setStage("error");
+    }, 20_000);
     shopPeer.current = startPeerCall({
       transport: shopTransport.current,
       role: "shop",
