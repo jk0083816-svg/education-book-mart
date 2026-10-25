@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Circle, Headphones, Loader2, Phone, PhoneIncoming, PhoneOff, RotateCcw, Video, X } from "lucide-react";
+import { CheckCircle2, Circle, ExternalLink, FlaskConical, Headphones, Loader2, Mic, Phone, PhoneIncoming, PhoneOff, RotateCcw, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { createLocalTransportPair, getCallMedia, startPeerCall, stopStream, type PeerCall, type SignalTransport } from "@/lib/peer-call";
-import type { CallMode } from "@/lib/video-call-rules";
+import { createSimulatedStream } from "@/lib/simulated-media";
+import { isEmbeddedPage, mediaErrorKind, mediaErrorMessage, type CallMode } from "@/lib/video-call-rules";
 import { cn } from "@/lib/utils";
 import { CallStage } from "./CallStage";
 
@@ -12,19 +13,24 @@ const NO_CHECKS: Checks = { connected: false, buyerVideo: false, shopVideo: fals
 
 /**
  * On-screen call test: the buyer's screen and the shopkeeper's screen side by side,
- * connected by a real call using this device's camera and microphone.
+ * connected by a real call. Uses this device's camera and microphone, or a
+ * simulated pair when the browser can't or won't share them.
  */
 export function CallTestLab({ mode: initialMode, onClose }: { mode: CallMode; onClose: () => void }) {
   const [mode, setMode] = useState(initialMode);
+  const [sim, setSim] = useState(false);
   const [run, setRun] = useState(0);
   return (
     <div role="dialog" aria-modal="true" aria-label="Call test" className="fixed inset-0 z-[80] overflow-y-auto bg-navy-deep text-primary-foreground">
       <TestRun
-        key={`${mode}-${run}`}
+        key={run}
         mode={mode}
+        simulated={sim}
+        onFellBack={() => setSim(true)}
         onClose={onClose}
-        onRestart={(m) => {
+        onRestart={(m, s) => {
           setMode(m);
+          if (s !== undefined) setSim(s);
           setRun((r) => r + 1);
         }}
       />
@@ -32,11 +38,28 @@ export function CallTestLab({ mode: initialMode, onClose }: { mode: CallMode; on
   );
 }
 
-function TestRun({ mode, onClose, onRestart }: { mode: CallMode; onClose: () => void; onRestart: (m: CallMode) => void }) {
+type Fallback = { reason: string } | null;
+
+function TestRun({
+  mode,
+  simulated,
+  onFellBack,
+  onClose,
+  onRestart,
+}: {
+  mode: CallMode;
+  simulated: boolean;
+  onFellBack: () => void;
+  onClose: () => void;
+  onRestart: (m: CallMode, sim?: boolean) => void;
+}) {
   const [stage, setStage] = useState<Stage>("starting");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [usingSim, setUsingSim] = useState(simulated);
+  const [fallback, setFallback] = useState<Fallback>(null);
   const [checks, setChecks] = useState<Checks>(NO_CHECKS);
+  const embedded = isEmbeddedPage();
 
   const [buyerLocal, setBuyerLocal] = useState<MediaStream | null>(null);
   const [buyerRemote, setBuyerRemote] = useState<MediaStream | null>(null);
@@ -54,10 +77,14 @@ function TestRun({ mode, onClose, onRestart }: { mode: CallMode; onClose: () => 
   const shopPeer = useRef<PeerCall | null>(null);
   const shopTransport = useRef<SignalTransport | null>(null);
   const streams = useRef<MediaStream[]>([]);
+  const simRef = useRef(simulated);
+  const connectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mark = (k: keyof Checks) => setChecks((c) => (c[k] ? c : { ...c, [k]: true }));
 
   const stopAll = useCallback(() => {
+    if (connectTimer.current) clearTimeout(connectTimer.current);
+    connectTimer.current = null;
     buyerPeer.current?.close();
     shopPeer.current?.close();
     shopTransport.current?.close();
@@ -74,18 +101,32 @@ function TestRun({ mode, onClose, onRestart }: { mode: CallMode; onClose: () => 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      let stream: MediaStream;
-      try {
-        stream = await getCallMedia(mode);
-      } catch {
-        if (!cancelled) {
-          setError(mode === "voice" ? "Please allow microphone access in your browser, then try again." : "Please allow camera and microphone access in your browser, then try again.");
-          setStage("error");
+      let stream: MediaStream | null = null;
+      if (!simRef.current) {
+        try {
+          stream = await getCallMedia(mode);
+        } catch (e) {
+          if (cancelled) return;
+          // Don't block the test: explain the problem and carry on with a simulated camera and microphone.
+          setFallback({ reason: mediaErrorMessage(mediaErrorKind(e), mode, embedded) });
+          simRef.current = true;
+          setUsingSim(true);
+          onFellBack();
         }
-        return;
+      }
+      if (!stream) {
+        try {
+          stream = createSimulatedStream(mode, "buyer");
+        } catch {
+          if (!cancelled) {
+            setError("This browser can't run a test call. Please use the latest Chrome, Edge, Firefox or Safari.");
+            setStage("error");
+          }
+          return;
+        }
       }
       if (cancelled) return stopStream(stream);
-      if (mode === "video" && stream.getVideoTracks().length === 0) setNotice("No camera found on this device, so only sound is being tested.");
+      if (!simRef.current && mode === "video" && stream.getVideoTracks().length === 0) setNotice("No camera found on this device, so only sound is being tested.");
       streams.current.push(stream);
       setBuyerLocal(stream);
 
@@ -101,6 +142,8 @@ function TestRun({ mode, onClose, onRestart }: { mode: CallMode; onClose: () => 
             if (s.getVideoTracks().length > 0) mark("buyerVideo");
           },
           onConnected: () => {
+            if (connectTimer.current) clearTimeout(connectTimer.current);
+            connectTimer.current = null;
             setLive(true);
             mark("connected");
           },
@@ -114,7 +157,7 @@ function TestRun({ mode, onClose, onRestart }: { mode: CallMode; onClose: () => 
           },
           onFailed: () => {
             stopAll();
-            setError("The call could not connect on this device.");
+            setError("The call could not connect on this device. Check your internet connection, then test again.");
             setStage("error");
           },
         },
@@ -125,6 +168,7 @@ function TestRun({ mode, onClose, onRestart }: { mode: CallMode; onClose: () => 
       cancelled = true;
       stopAll();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, stopAll]);
 
   function answer() {
