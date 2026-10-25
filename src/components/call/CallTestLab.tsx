@@ -248,7 +248,9 @@ function TestRun({
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-2xl font-bold">Test {isVoice ? "voice" : "video"} call</h2>
           <p className="text-sm text-primary-foreground/70">
-            Both sides of a real call on one screen, using this device's {isVoice ? "microphone" : "camera and microphone"}. Speak and watch the orange sound bars move.
+            {usingSim
+              ? `Both sides of a real call on one screen, using a pretend ${isVoice ? "microphone" : "camera and microphone"}. You'll hear a soft hum and see the orange sound bars move.`
+              : `Both sides of a real call on one screen, using this device's ${isVoice ? "microphone" : "camera and microphone"}. Speak and watch the orange sound bars move.`}
           </p>
         </div>
         <button onClick={onClose} aria-label="Close test" className="rounded-full p-2 text-primary-foreground/70 hover:bg-primary-foreground/10">
@@ -271,10 +273,43 @@ function TestRun({
             </button>
           ))}
         </div>
+        <div role="radiogroup" aria-label="Devices to use" className="inline-flex rounded-full bg-primary-foreground/10 p-1">
+          {([false, true] as const).map((s) => (
+            <button
+              key={String(s)}
+              role="radio"
+              aria-checked={usingSim === s}
+              onClick={() => usingSim !== s && onRestart(mode, s)}
+              className={cn("flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition", usingSim === s ? "bg-primary-foreground text-primary" : "text-primary-foreground/80 hover:text-primary-foreground")}
+            >
+              {s ? <FlaskConical className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              {s ? "Simulation" : "My devices"}
+            </button>
+          ))}
+        </div>
         <p className="flex items-center gap-1.5 text-xs text-primary-foreground/60">
           <Headphones className="h-4 w-4" /> Headphones give the clearest test. The shopkeeper's speaker starts off so you don't hear yourself twice.
         </p>
       </div>
+
+      {fallback && (
+        <div role="status" className="mt-3 flex flex-col gap-3 rounded-xl bg-brand/15 px-4 py-3 text-sm sm:flex-row sm:items-center">
+          <FlaskConical className="hidden h-5 w-5 shrink-0 text-brand sm:block" />
+          <p className="flex-1">
+            <span className="font-semibold text-brand">Running in simulation mode.</span> {fallback.reason}
+          </p>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {embedded && (
+              <Button asChild size="sm" variant="brand">
+                <a href={`/call-test${isVoice ? "?mode=voice" : ""}`} target="_blank" rel="noreferrer"><ExternalLink /> Open in new tab</a>
+              </Button>
+            )}
+            <Button size="sm" variant="outline" className="border-primary-foreground/30 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" onClick={() => onRestart(mode, false)}>
+              <RotateCcw /> Try my devices again
+            </Button>
+          </div>
+        </div>
+      )}
 
       {notice && <p className="mt-3 rounded-lg bg-brand/15 px-3 py-2 text-sm text-brand">{notice}</p>}
 
@@ -284,13 +319,16 @@ function TestRun({
             {stage === "error" ? "Test couldn't run" : stage === "declined" ? "Call declined" : "Test call ended"}
           </h3>
           <p className="mt-2 text-sm text-muted-foreground">
-            {stage === "error" ? error : stage === "declined" ? "The buyer saw the \"shopkeeper is busy\" screen." : "Here's what worked:"}
+            {stage === "error" ? error : stage === "declined" ? "The buyer saw the \"shopkeeper is busy\" screen." : usingSim ? "Here's what worked (simulated camera and microphone):" : "Here's what worked:"}
           </p>
           {stage === "ended" && <Checklist list={list} checks={checks} tone="light" className="mt-4 text-left" />}
           <div className="mt-6 grid gap-3">
             <Button variant="brand" size="lg" onClick={() => onRestart(mode)}><RotateCcw /> Test again</Button>
             <Button variant="outline" size="lg" onClick={() => onRestart(isVoice ? "video" : "voice")}>
               {isVoice ? <Video /> : <Phone />} Test {isVoice ? "video" : "voice"} call instead
+            </Button>
+            <Button variant="outline" size="lg" onClick={() => onRestart(mode, !usingSim)}>
+              {usingSim ? <Mic /> : <FlaskConical />} {usingSim ? "Test with my devices" : "Run a simulation instead"}
             </Button>
             <Button variant="ghost" size="lg" onClick={onClose}>Close</Button>
           </div>
