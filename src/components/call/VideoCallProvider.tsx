@@ -12,7 +12,7 @@ import { useCart, type CartItem } from "@/lib/cart";
 import { getCallMedia, startPeerCall, stopStream, type PeerCall } from "@/lib/peer-call";
 import { useShopPresence, type ShopStatus } from "@/lib/shop-presence";
 import { storeBasicsQuery } from "@/lib/store.functions";
-import { CALL_SLOT_HOURS, formatSlot, RING_TIMEOUT_MS, type CallMode } from "@/lib/video-call-rules";
+import { CALL_SLOT_HOURS, formatSlot, isEmbeddedPage, mediaErrorKind, mediaErrorMessage, RING_TIMEOUT_MS, type CallMode } from "@/lib/video-call-rules";
 import { cn } from "@/lib/utils";
 import { buildVideoCallRequestMessage, buildWhatsAppLink } from "@/lib/whatsapp";
 import { CallStage } from "./CallStage";
@@ -116,13 +116,9 @@ export function VideoCallProvider({ enabled, children }: { enabled: boolean; chi
     let stream: MediaStream;
     try {
       stream = await getCallMedia(mode);
-    } catch {
+    } catch (err) {
       setBusy(false);
-      setError(
-        mode === "voice"
-          ? "Please allow microphone access in your browser to start the voice call."
-          : "Please allow camera and microphone access in your browser to start the video call.",
-      );
+      setError(mediaErrorMessage(mediaErrorKind(err), mode, isEmbeddedPage()));
       return;
     }
 

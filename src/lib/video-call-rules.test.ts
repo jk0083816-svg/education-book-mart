@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callMediaConstraints, displayCallStatus, formatCallDuration, formatSlot, isRinging, isShopOnline, toCallMode } from "./video-call-rules";
+import { callMediaConstraints, displayCallStatus, formatCallDuration, formatSlot, isRinging, isShopOnline, mediaErrorKind, mediaErrorMessage, toCallMode } from "./video-call-rules";
 import { createLocalTransportPair } from "./peer-call";
 import { buildVideoCallRequestMessage } from "./whatsapp";
 
@@ -66,6 +66,32 @@ describe("video and voice calls", () => {
     expect(formatCallDuration(7_000)).toBe("0:07");
     expect(formatCallDuration(754_000)).toBe("12:34");
     expect(formatCallDuration(3_723_000)).toBe("1:02:03");
+  });
+});
+
+describe("camera and microphone errors", () => {
+  const err = (name: string) => Object.assign(new Error("x"), { name });
+
+  it("treats a refused permission as blocked", () => {
+    expect(mediaErrorKind(err("NotAllowedError"))).toBe("blocked");
+  });
+
+  it("recognises a missing microphone", () => {
+    expect(mediaErrorKind(err("NotFoundError"))).toBe("no-device");
+  });
+
+  it("recognises a microphone used by another app", () => {
+    expect(mediaErrorKind(err("NotReadableError"))).toBe("busy");
+  });
+
+  it("tells preview-window users to open the site in its own tab", () => {
+    expect(mediaErrorMessage("blocked", "voice", true)).toContain("own browser tab");
+  });
+
+  it("only mentions the microphone for a blocked voice call", () => {
+    const msg = mediaErrorMessage("blocked", "voice");
+    expect(msg).toContain("microphone");
+    expect(msg).not.toContain("camera");
   });
 });
 

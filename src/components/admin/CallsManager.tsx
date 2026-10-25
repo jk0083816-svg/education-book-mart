@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { getCallMedia, sendDecline, startPeerCall, stopStream, type PeerCall } from "@/lib/peer-call";
 import { useAnnounceShopOnline } from "@/lib/shop-presence";
-import { displayCallStatus, isRinging, toCallMode, type CallMode } from "@/lib/video-call-rules";
+import { displayCallStatus, isEmbeddedPage, isRinging, mediaErrorKind, mediaErrorMessage, toCallMode, type CallMode } from "@/lib/video-call-rules";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
 
 type CallRow = Tables<"video_calls">;
@@ -154,10 +154,11 @@ export function ShopCallDesk() {
 
   async function answer(c: CallRow) {
     let stream: MediaStream;
+    const callMode = toCallMode(c.call_type);
     try {
-      stream = await getCallMedia(toCallMode(c.call_type));
-    } catch {
-      toast.error(c.call_type === "voice" ? "Allow the microphone in your browser to answer voice calls." : "Allow camera and microphone in your browser to answer calls.");
+      stream = await getCallMedia(callMode);
+    } catch (err) {
+      toast.error(mediaErrorMessage(mediaErrorKind(err), callMode, isEmbeddedPage()), { duration: 8000 });
       return;
     }
     const { data, error } = await supabase
