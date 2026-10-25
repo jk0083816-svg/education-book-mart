@@ -4,7 +4,7 @@ import { AlertTriangle, BookOpen, ClipboardList, ExternalLink, Loader2, LogOut, 
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BooksManager } from "@/components/admin/BooksManager";
-import { CallsList, ShopCallDesk } from "@/components/admin/CallsManager";
+import { CallsList, ShopCallDesk, ShopStatusToggle } from "@/components/admin/CallsManager";
 import { OrdersManager } from "@/components/admin/OrdersManager";
 import { SettingsForm } from "@/components/admin/SettingsForm";
 import { Logo } from "@/components/store/SiteHeader";
@@ -71,6 +71,7 @@ function AdminPage() {
         <Logo />
         <span className="ml-2 hidden rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-foreground sm:inline">Admin</span>
         <div className="ml-auto flex items-center gap-2">
+          {isAdmin && <ShopStatusToggle />}
           <Button asChild variant="ghost" size="sm"><Link to="/"><ExternalLink /> <span className="hidden sm:inline">View store</span></Link></Button>
           <Button variant="outline" size="sm" onClick={signOut}><LogOut /> <span className="hidden sm:inline">Sign out</span></Button>
         </div>

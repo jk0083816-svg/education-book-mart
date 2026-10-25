@@ -26,6 +26,35 @@ export const adminCallsQuery = () =>
   });
 
 const AVAILABLE_KEY = "ebm-shop-available";
+const AVAILABLE_EVENT = "ebm-availability-change";
+
+/** Shared online/offline state for the admin, synced across every toggle on the page. */
+export function useShopAvailability(): [boolean, (v: boolean) => void] {
+  const [available, setState] = useState(true);
+  useEffect(() => {
+    const read = () => setState(window.localStorage.getItem(AVAILABLE_KEY) !== "0");
+    read();
+    window.addEventListener(AVAILABLE_EVENT, read);
+    return () => window.removeEventListener(AVAILABLE_EVENT, read);
+  }, []);
+  const set = useCallback((v: boolean) => {
+    window.localStorage.setItem(AVAILABLE_KEY, v ? "1" : "0");
+    window.dispatchEvent(new Event(AVAILABLE_EVENT));
+  }, []);
+  return [available, set];
+}
+
+/** Compact Online/Offline switch for the admin header. */
+export function ShopStatusToggle() {
+  const [available, setAvailable] = useShopAvailability();
+  return (
+    <label className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-bold ${available ? "bg-success-soft text-success" : "bg-secondary text-muted-foreground"}`}>
+      <span className={`h-2 w-2 rounded-full ${available ? "bg-success" : "bg-muted-foreground"}`} />
+      {available ? "Online" : "Offline"}
+      <Switch checked={available} onCheckedChange={setAvailable} aria-label="Shop online status" />
+    </label>
+  );
+}
 
 function beep() {
   try {
@@ -55,7 +84,7 @@ function waNumberFor(phone: string) {
 export function ShopCallDesk() {
   const qc = useQueryClient();
   const { data: calls = [] } = useQuery(adminCallsQuery());
-  const [available, setAvailable] = useState(true);
+  const [available, setAvailable] = useShopAvailability();
   const [now, setNow] = useState(() => Date.now());
   const [active, setActive] = useState<CallRow | null>(null);
   const [local, setLocal] = useState<MediaStream | null>(null);
@@ -68,9 +97,6 @@ export function ShopCallDesk() {
   const localRef = useRef<MediaStream | null>(null);
   const activeRef = useRef<CallRow | null>(null);
 
-  useEffect(() => {
-    if (window.localStorage.getItem(AVAILABLE_KEY) === "0") setAvailable(false);
-  }, []);
 
   useAnnounceShopOnline(available && !active && !testMode);
 
@@ -175,10 +201,7 @@ export function ShopCallDesk() {
     void sendDecline(c.room_token);
   }
 
-  function toggleAvailable(v: boolean) {
-    setAvailable(v);
-    window.localStorage.setItem(AVAILABLE_KEY, v ? "1" : "0");
-  }
+  const toggleAvailable = setAvailable;
 
   const upcoming = calls.filter((c) => c.status === "scheduled").length;
 
