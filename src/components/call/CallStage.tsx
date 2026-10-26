@@ -338,7 +338,7 @@ function VoiceCallScreen({ p, timer }: { p: Props; timer: string | null }) {
 
         {/* Controls */}
         <div className="relative shrink-0 px-6 pb-8 pt-4 sm:pb-9">
-          <div className="mx-auto flex max-w-xs items-start justify-center gap-6">
+          <div className="mx-auto flex max-w-xs items-start justify-center gap-3">
             <PhoneKey label={p.muted ? "Unmute" : "Mute"} active={p.muted} onClick={p.onToggleMute}>
               {p.muted ? <MicOff /> : <Mic />}
             </PhoneKey>
@@ -374,7 +374,7 @@ function VoiceCallScreen({ p, timer }: { p: Props; timer: string | null }) {
 
 function PhoneKey({ children, label, onClick, active, tone }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean | undefined; tone?: "brand" }) {
   return (
-    <div className="flex w-16 flex-col items-center gap-2">
+    <div className="flex w-20 flex-col items-center gap-2">
       <button
         type="button"
         aria-label={label}
