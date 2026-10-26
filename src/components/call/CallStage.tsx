@@ -136,12 +136,20 @@ type Props = {
   className?: string | undefined;
 };
 
-export function CallStage(p: Props) {
-  const isVoice = p.mode === "voice";
-  const remoteHasVideo = !isVoice && !!p.remote && p.remote.getVideoTracks().length > 0;
-  const localHasVideo = !isVoice && !!p.local && p.local.getVideoTracks().length > 0;
-  const RemoteIcon = p.remoteIcon === "user" ? User : Store;
-  const timer = useCallTimer(p.live);
+export function CallStage(props: Props) {
+  const isVoice = props.mode === "voice";
+  const remoteHasVideo = !isVoice && !!props.remote && props.remote.getVideoTracks().length > 0;
+  const localHasVideo = !isVoice && !!props.local && props.local.getVideoTracks().length > 0;
+  const RemoteIcon = props.remoteIcon === "user" ? User : Store;
+  const timer = useCallTimer(props.live);
+
+  // Speaker button is always available; screens that don't track it themselves get a local switch.
+  const [ownSpeakerOff, setOwnSpeakerOff] = useState(false);
+  const p: Props = props.onToggleSpeaker
+    ? props
+    : { ...props, speakerOff: ownSpeakerOff, onToggleSpeaker: () => setOwnSpeakerOff((v) => !v) };
+
+  if (isVoice && !p.compact) return <VoiceCallScreen p={p} timer={timer} />;
 
   return (
     <div className={cn("relative overflow-hidden bg-navy-deep text-primary-foreground", p.className)}>
