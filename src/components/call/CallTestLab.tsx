@@ -237,7 +237,9 @@ function TestRun({
     { key: "shopSound", label: "Shopkeeper hears buyer" },
   ];
 
-  const stageClass = "h-[46dvh] min-h-[300px] w-full rounded-2xl lg:h-[62vh]";
+  const stageClass = isVoice
+    ? "h-[min(85dvh,680px)] min-h-[460px] w-full rounded-2xl"
+    : "h-[46dvh] min-h-[300px] w-full rounded-2xl lg:h-[62vh]";
 
   return (
     <div className="mx-auto flex min-h-full max-w-7xl flex-col px-4 py-5 sm:py-6">
