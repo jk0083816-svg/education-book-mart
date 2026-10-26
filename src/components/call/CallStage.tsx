@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Maximize2, Mic, MicOff, Phone, PhoneOff, ShoppingBag, Store, User, Video, VideoOff, Volume2, VolumeX } from "lucide-react";
+import { AudioLines, BatteryFull, Maximize2, Mic, MicOff, Phone, PhoneOff, ShoppingBag, Signal, Store, User, Video, VideoOff, Volume2, VolumeX, Wifi } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCallDuration, type CallMode } from "@/lib/video-call-rules";
 
@@ -266,5 +266,133 @@ function RoundButton({ children, label, onClick, active, tone, disabled }: { chi
     >
       {children}
     </button>
+  );
+}
+
+function usePhoneClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  return now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[ap]\.?m\.?$/i, "");
+}
+
+/** Smartphone-style voice call screen: big caller photo, running timer, Mute / Speaker / End call. */
+function VoiceCallScreen({ p, timer }: { p: Props; timer: string | null }) {
+  const clock = usePhoneClock();
+  const RemoteIcon = p.remoteIcon === "user" ? User : Store;
+
+  return (
+    <div className={cn("relative flex items-center justify-center overflow-hidden bg-navy-deep text-primary-foreground sm:bg-transparent sm:p-3", p.className)}>
+      {p.remote && <RemoteAudio stream={p.remote} off={!!p.speakerOff} />}
+
+      {/* The phone */}
+      <div className="relative flex h-full w-full flex-col overflow-hidden bg-gradient-navy sm:max-h-[720px] sm:w-[360px] sm:rounded-[3rem] sm:border-[10px] sm:border-navy-deep sm:shadow-lift sm:ring-1 sm:ring-primary-foreground/20">
+        <div aria-hidden className="pointer-events-none absolute -top-28 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-brand/25 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-32 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-primary-foreground/5 blur-3xl" />
+
+        {/* Status bar (only inside the phone frame on bigger screens) */}
+        <div className="relative hidden h-10 shrink-0 items-center justify-between px-7 pt-1 text-xs font-semibold sm:flex">
+          <span className="tabular-nums">{clock}</span>
+          <span aria-hidden className="absolute left-1/2 top-2 h-6 w-24 -translate-x-1/2 rounded-full bg-navy-deep" />
+          <span aria-hidden className="flex items-center gap-1.5">
+            <Signal className="h-3.5 w-3.5" />
+            <Wifi className="h-3.5 w-3.5" />
+            <BatteryFull className="h-4 w-4" />
+          </span>
+        </div>
+
+        {/* Caller */}
+        <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 pt-6 text-center sm:pt-2">
+          <span className="flex items-center gap-1.5 rounded-full bg-primary-foreground/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-primary-foreground/80">
+            <AudioLines className="h-3.5 w-3.5 text-brand" /> HD Voice
+          </span>
+
+          <span className="relative mt-2 flex h-24 w-24 items-center justify-center sm:h-28 sm:w-28">
+            <span aria-hidden className="absolute -inset-5 rounded-full border border-brand/15" />
+            <span aria-hidden className="absolute -inset-2.5 rounded-full border border-brand/30" />
+            <span aria-hidden className={cn("absolute inset-0 rounded-full bg-brand/35", p.live ? "animate-pulse" : "animate-ping")} />
+            <span className="relative flex h-full w-full items-center justify-center rounded-full bg-gradient-brand shadow-brand">
+              <RemoteIcon className="h-11 w-11 text-brand-foreground sm:h-12 sm:w-12" />
+            </span>
+          </span>
+
+          <div className="mt-3 min-w-0 max-w-full">
+            <p className="truncate font-display text-[1.7rem] font-bold leading-tight">{p.remoteName}</p>
+            {p.remoteDetail && <p className="mt-1 truncate text-sm text-primary-foreground/65">{p.remoteDetail}</p>}
+          </div>
+
+          <div className="flex h-8 items-center justify-center gap-3" aria-live="polite">
+            {p.live ? (
+              <>
+                <SoundBars stream={p.remote} className="h-5 text-brand" onSound={p.onRemoteSound} />
+                <span className="font-mono text-xl font-semibold tabular-nums tracking-wider">{timer}</span>
+                <SoundBars stream={p.remote} className="h-5 text-brand" />
+              </>
+            ) : (
+              <span className="text-sm font-medium text-primary-foreground/75">{p.statusText}</span>
+            )}
+          </div>
+        </div>
+
+        {/* Controls */}
+        <div className="relative shrink-0 px-6 pb-8 pt-4 sm:pb-9">
+          <div className="mx-auto flex max-w-xs items-start justify-center gap-6">
+            <PhoneKey label={p.muted ? "Unmute" : "Mute"} active={p.muted} onClick={p.onToggleMute}>
+              {p.muted ? <MicOff /> : <Mic />}
+            </PhoneKey>
+            <PhoneKey label={p.speakerOff ? "Speaker off" : "Speaker"} active={p.speakerOff} onClick={p.onToggleSpeaker}>
+              {p.speakerOff ? <VolumeX /> : <Volume2 />}
+            </PhoneKey>
+            {p.onBuyNow && (
+              <PhoneKey label="Buy Now" tone="brand" onClick={p.onBuyNow}>
+                <ShoppingBag />
+              </PhoneKey>
+            )}
+          </div>
+          <div className="mt-6 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              aria-label="End call"
+              title="End call"
+              onClick={p.onEnd}
+              className="flex h-16 w-16 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-lift transition hover:bg-destructive/90 active:scale-95 sm:h-[4.5rem] sm:w-[4.5rem]"
+            >
+              <PhoneOff className="h-7 w-7" />
+            </button>
+            <span className="text-xs font-medium text-primary-foreground/70">End call</span>
+          </div>
+        </div>
+
+        {/* Home indicator */}
+        <span aria-hidden className="absolute bottom-2 left-1/2 hidden h-1 w-28 -translate-x-1/2 rounded-full bg-primary-foreground/40 sm:block" />
+      </div>
+    </div>
+  );
+}
+
+function PhoneKey({ children, label, onClick, active, tone }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean | undefined; tone?: "brand" }) {
+  return (
+    <div className="flex w-16 flex-col items-center gap-2">
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={tone ? undefined : !!active}
+        title={label}
+        onClick={onClick}
+        className={cn(
+          "flex h-16 w-16 items-center justify-center rounded-full transition active:scale-95 [&_svg]:h-6 [&_svg]:w-6",
+          tone === "brand"
+            ? "bg-gradient-brand text-brand-foreground shadow-brand hover:brightness-105"
+            : active
+              ? "bg-primary-foreground text-primary"
+              : "bg-primary-foreground/12 text-primary-foreground backdrop-blur hover:bg-primary-foreground/20",
+        )}
+      >
+        {children}
+      </button>
+      <span className="text-xs font-medium text-primary-foreground/80">{label}</span>
+    </div>
   );
 }
