@@ -204,6 +204,11 @@ export function CallStage(props: Props) {
           {isVoice ? <Phone className="h-3 w-3" /> : <Video className="h-3 w-3" />}
           {p.live ? (timer ?? "Live") : "Calling"}
         </span>
+        {rec.recording && (
+          <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-navy-deep/70 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider backdrop-blur">
+            <RecDot /> Rec
+          </span>
+        )}
         {!p.compact && remoteHasVideo && (
           <span className="flex min-w-0 items-center gap-2 rounded-full bg-navy-deep/60 px-2.5 py-1 text-xs font-semibold backdrop-blur">
             <span className="truncate">{p.remoteName}{p.remoteDetail ? ` · ${p.remoteDetail}` : ""}</span>
