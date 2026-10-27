@@ -2,6 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { AudioLines, BatteryFull, Maximize2, Mic, MicOff, Phone, PhoneOff, ShoppingBag, Signal, Store, User, Video, VideoOff, Volume2, VolumeX, Wifi } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCallDuration, type CallMode } from "@/lib/video-call-rules";
+import { useCallRecorder } from "./use-call-recorder";
+
+type Recorder = { recording: boolean; toggle: () => void };
+
+/** Small pulsing red dot shown while recording. */
+function RecDot({ className }: { className?: string }) {
+  return (
+    <span aria-hidden className={cn("relative flex h-2.5 w-2.5", className)}>
+      <span className="absolute inset-0 animate-ping rounded-full bg-destructive opacity-75" />
+      <span className="relative h-2.5 w-2.5 rounded-full bg-destructive" />
+    </span>
+  );
+}
 
 /** Silent video element: picture only. Sound is played by RemoteAudio. */
 function StreamVideo({ stream, mirrored, className }: { stream: MediaStream; mirrored?: boolean; className?: string }) {
@@ -142,6 +155,7 @@ export function CallStage(props: Props) {
   const localHasVideo = !isVoice && !!props.local && props.local.getVideoTracks().length > 0;
   const RemoteIcon = props.remoteIcon === "user" ? User : Store;
   const timer = useCallTimer(props.live);
+  const rec = useCallRecorder(props.local, props.remote, props.live);
 
   // Speaker button is always available; screens that don't track it themselves get a local switch.
   const [ownSpeakerOff, setOwnSpeakerOff] = useState(false);
@@ -149,7 +163,7 @@ export function CallStage(props: Props) {
     ? props
     : { ...props, speakerOff: ownSpeakerOff, onToggleSpeaker: () => setOwnSpeakerOff((v) => !v) };
 
-  if (isVoice && !p.compact) return <VoiceCallScreen p={p} timer={timer} />;
+  if (isVoice && !p.compact) return <VoiceCallScreen p={p} timer={timer} rec={rec} />;
 
   return (
     <div className={cn("relative overflow-hidden bg-navy-deep text-primary-foreground", p.className)}>
