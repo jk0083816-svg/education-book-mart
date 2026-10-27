@@ -310,7 +310,7 @@ function usePhoneClock() {
 }
 
 /** Smartphone-style voice call screen: big caller photo, running timer, Mute / Speaker / End call. */
-function VoiceCallScreen({ p, timer }: { p: Props; timer: string | null }) {
+function VoiceCallScreen({ p, timer, rec }: { p: Props; timer: string | null; rec: Recorder }) {
   const clock = usePhoneClock();
   const RemoteIcon = p.remoteIcon === "user" ? User : Store;
 
@@ -336,9 +336,16 @@ function VoiceCallScreen({ p, timer }: { p: Props; timer: string | null }) {
 
         {/* Caller */}
         <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 pt-6 text-center sm:pt-2">
-          <span className="flex items-center gap-1.5 rounded-full bg-primary-foreground/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-primary-foreground/80">
-            <AudioLines className="h-3.5 w-3.5 text-brand" /> HD Voice
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="flex items-center gap-1.5 rounded-full bg-primary-foreground/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-primary-foreground/80">
+              <AudioLines className="h-3.5 w-3.5 text-brand" /> HD Voice
+            </span>
+            {rec.recording && (
+              <span className="flex items-center gap-1.5 rounded-full bg-destructive/20 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-primary-foreground">
+                <RecDot /> Rec
+              </span>
+            )}
+          </div>
 
           <span className="relative mt-2 flex h-24 w-24 items-center justify-center sm:h-28 sm:w-28">
             <span aria-hidden className="absolute -inset-5 rounded-full border border-brand/15" />
@@ -368,13 +375,16 @@ function VoiceCallScreen({ p, timer }: { p: Props; timer: string | null }) {
         </div>
 
         {/* Controls */}
-        <div className="relative shrink-0 px-6 pb-8 pt-4 sm:pb-9">
-          <div className="mx-auto flex max-w-xs items-start justify-center gap-3">
+        <div className="relative shrink-0 px-4 pb-8 pt-4 sm:pb-9">
+          <div className="mx-auto flex max-w-sm items-start justify-center gap-2">
             <PhoneKey label={p.muted ? "Unmute" : "Mute"} active={p.muted} onClick={p.onToggleMute}>
               {p.muted ? <MicOff /> : <Mic />}
             </PhoneKey>
             <PhoneKey label={p.speakerOff ? "Speaker off" : "Speaker"} active={p.speakerOff} onClick={p.onToggleSpeaker}>
               {p.speakerOff ? <VolumeX /> : <Volume2 />}
+            </PhoneKey>
+            <PhoneKey label={rec.recording ? "Stop rec" : "Record"} recording={rec.recording} onClick={rec.toggle} disabled={!p.live}>
+              <Mic />
             </PhoneKey>
             {p.onBuyNow && (
               <PhoneKey label="Buy Now" tone="brand" onClick={p.onBuyNow}>
@@ -403,27 +413,31 @@ function VoiceCallScreen({ p, timer }: { p: Props; timer: string | null }) {
   );
 }
 
-function PhoneKey({ children, label, onClick, active, tone }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean | undefined; tone?: "brand" }) {
+function PhoneKey({ children, label, onClick, active, tone, disabled, recording }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean | undefined; tone?: "brand"; disabled?: boolean; recording?: boolean }) {
   return (
-    <div className="flex w-20 flex-col items-center gap-2">
+    <div className="flex w-[4.25rem] flex-col items-center gap-2">
       <button
         type="button"
         aria-label={label}
-        aria-pressed={tone ? undefined : !!active}
+        aria-pressed={tone ? undefined : !!(active || recording)}
         title={label}
         onClick={onClick}
+        disabled={disabled}
         className={cn(
-          "flex h-16 w-16 items-center justify-center rounded-full transition active:scale-95 [&_svg]:h-6 [&_svg]:w-6",
+          "relative flex h-14 w-14 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40 [&_svg]:h-6 [&_svg]:w-6",
           tone === "brand"
             ? "bg-gradient-brand text-brand-foreground shadow-brand hover:brightness-105"
-            : active
-              ? "bg-primary-foreground text-primary"
-              : "bg-primary-foreground/12 text-primary-foreground backdrop-blur hover:bg-primary-foreground/20",
+            : recording
+              ? "bg-primary-foreground text-destructive ring-2 ring-destructive"
+              : active
+                ? "bg-primary-foreground text-primary"
+                : "bg-primary-foreground/12 text-primary-foreground backdrop-blur hover:bg-primary-foreground/20",
         )}
       >
         {children}
+        {recording && <RecDot className="absolute right-0.5 top-0.5" />}
       </button>
-      <span className="text-xs font-medium text-primary-foreground/80">{label}</span>
+      <span className={cn("text-xs font-medium", recording ? "text-destructive-foreground" : "text-primary-foreground/80")}>{label}</span>
     </div>
   );
 }
