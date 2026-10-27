@@ -245,6 +245,14 @@ export function CallStage(props: Props) {
                 {p.speakerOff ? <VolumeX /> : <Volume2 />}
               </RoundButton>
             )}
+            <RoundButton
+              label={rec.recording ? "Stop recording" : "Record call"}
+              recording={rec.recording}
+              onClick={rec.toggle}
+              disabled={!p.live}
+            >
+              <Mic />
+            </RoundButton>
             <RoundButton label="End call" tone="end" onClick={p.onEnd}><PhoneOff /></RoundButton>
             {p.onBuyNow && (
               <button
@@ -261,24 +269,28 @@ export function CallStage(props: Props) {
   );
 }
 
-function RoundButton({ children, label, onClick, active, tone, disabled }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean | undefined; tone?: "end"; disabled?: boolean }) {
+function RoundButton({ children, label, onClick, active, tone, disabled, recording }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean | undefined; tone?: "end"; disabled?: boolean; recording?: boolean }) {
   return (
     <button
       type="button"
       aria-label={label}
+      aria-pressed={recording === undefined ? undefined : recording}
       title={label}
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40 sm:h-14 sm:w-14 [&_svg]:h-5 [&_svg]:w-5",
+        "relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40 sm:h-14 sm:w-14 [&_svg]:h-5 [&_svg]:w-5",
         tone === "end"
           ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-          : active
-            ? "bg-primary-foreground text-primary"
-            : "bg-primary-foreground/15 text-primary-foreground backdrop-blur hover:bg-primary-foreground/25",
+          : recording
+            ? "bg-primary-foreground text-destructive ring-2 ring-destructive"
+            : active
+              ? "bg-primary-foreground text-primary"
+              : "bg-primary-foreground/15 text-primary-foreground backdrop-blur hover:bg-primary-foreground/25",
       )}
     >
       {children}
+      {recording && <RecDot className="absolute right-0.5 top-0.5" />}
     </button>
   );
 }
