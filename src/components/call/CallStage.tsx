@@ -2,6 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { AudioLines, BatteryFull, Maximize2, Mic, MicOff, Phone, PhoneOff, ShoppingBag, Signal, Store, User, Video, VideoOff, Volume2, VolumeX, Wifi } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCallDuration, type CallMode } from "@/lib/video-call-rules";
+import { useCallRecorder } from "./use-call-recorder";
+
+type Recorder = { recording: boolean; toggle: () => void };
+
+/** Small pulsing red dot shown while recording. */
+function RecDot({ className }: { className?: string }) {
+  return (
+    <span aria-hidden className={cn("relative flex h-2.5 w-2.5", className)}>
+      <span className="absolute inset-0 animate-ping rounded-full bg-destructive opacity-75" />
+      <span className="relative h-2.5 w-2.5 rounded-full bg-destructive" />
+    </span>
+  );
+}
 
 /** Silent video element: picture only. Sound is played by RemoteAudio. */
 function StreamVideo({ stream, mirrored, className }: { stream: MediaStream; mirrored?: boolean; className?: string }) {
@@ -142,6 +155,7 @@ export function CallStage(props: Props) {
   const localHasVideo = !isVoice && !!props.local && props.local.getVideoTracks().length > 0;
   const RemoteIcon = props.remoteIcon === "user" ? User : Store;
   const timer = useCallTimer(props.live);
+  const rec = useCallRecorder(props.local, props.remote, props.live);
 
   // Speaker button is always available; screens that don't track it themselves get a local switch.
   const [ownSpeakerOff, setOwnSpeakerOff] = useState(false);
@@ -149,7 +163,7 @@ export function CallStage(props: Props) {
     ? props
     : { ...props, speakerOff: ownSpeakerOff, onToggleSpeaker: () => setOwnSpeakerOff((v) => !v) };
 
-  if (isVoice && !p.compact) return <VoiceCallScreen p={p} timer={timer} />;
+  if (isVoice && !p.compact) return <VoiceCallScreen p={p} timer={timer} rec={rec} />;
 
   return (
     <div className={cn("relative overflow-hidden bg-navy-deep text-primary-foreground", p.className)}>
@@ -190,6 +204,11 @@ export function CallStage(props: Props) {
           {isVoice ? <Phone className="h-3 w-3" /> : <Video className="h-3 w-3" />}
           {p.live ? (timer ?? "Live") : "Calling"}
         </span>
+        {rec.recording && (
+          <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-navy-deep/70 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider backdrop-blur">
+            <RecDot /> Rec
+          </span>
+        )}
         {!p.compact && remoteHasVideo && (
           <span className="flex min-w-0 items-center gap-2 rounded-full bg-navy-deep/60 px-2.5 py-1 text-xs font-semibold backdrop-blur">
             <span className="truncate">{p.remoteName}{p.remoteDetail ? ` · ${p.remoteDetail}` : ""}</span>
@@ -231,6 +250,14 @@ export function CallStage(props: Props) {
                 {p.speakerOff ? <VolumeX /> : <Volume2 />}
               </RoundButton>
             )}
+            <RoundButton
+              label={rec.recording ? "Stop recording" : "Record call"}
+              recording={rec.recording}
+              onClick={rec.toggle}
+              disabled={!p.live}
+            >
+              <Mic />
+            </RoundButton>
             <RoundButton label="End call" tone="end" onClick={p.onEnd}><PhoneOff /></RoundButton>
             {p.onBuyNow && (
               <button
@@ -247,24 +274,28 @@ export function CallStage(props: Props) {
   );
 }
 
-function RoundButton({ children, label, onClick, active, tone, disabled }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean | undefined; tone?: "end"; disabled?: boolean }) {
+function RoundButton({ children, label, onClick, active, tone, disabled, recording }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean | undefined; tone?: "end"; disabled?: boolean; recording?: boolean }) {
   return (
     <button
       type="button"
       aria-label={label}
+      aria-pressed={recording === undefined ? undefined : recording}
       title={label}
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40 sm:h-14 sm:w-14 [&_svg]:h-5 [&_svg]:w-5",
+        "relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40 sm:h-14 sm:w-14 [&_svg]:h-5 [&_svg]:w-5",
         tone === "end"
           ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-          : active
-            ? "bg-primary-foreground text-primary"
-            : "bg-primary-foreground/15 text-primary-foreground backdrop-blur hover:bg-primary-foreground/25",
+          : recording
+            ? "bg-primary-foreground text-destructive ring-2 ring-destructive"
+            : active
+              ? "bg-primary-foreground text-primary"
+              : "bg-primary-foreground/15 text-primary-foreground backdrop-blur hover:bg-primary-foreground/25",
       )}
     >
       {children}
+      {recording && <RecDot className="absolute right-0.5 top-0.5" />}
     </button>
   );
 }
@@ -279,7 +310,7 @@ function usePhoneClock() {
 }
 
 /** Smartphone-style voice call screen: big caller photo, running timer, Mute / Speaker / End call. */
-function VoiceCallScreen({ p, timer }: { p: Props; timer: string | null }) {
+function VoiceCallScreen({ p, timer, rec }: { p: Props; timer: string | null; rec: Recorder }) {
   const clock = usePhoneClock();
   const RemoteIcon = p.remoteIcon === "user" ? User : Store;
 
@@ -305,9 +336,16 @@ function VoiceCallScreen({ p, timer }: { p: Props; timer: string | null }) {
 
         {/* Caller */}
         <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 pt-6 text-center sm:pt-2">
-          <span className="flex items-center gap-1.5 rounded-full bg-primary-foreground/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-primary-foreground/80">
-            <AudioLines className="h-3.5 w-3.5 text-brand" /> HD Voice
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="flex items-center gap-1.5 rounded-full bg-primary-foreground/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-primary-foreground/80">
+              <AudioLines className="h-3.5 w-3.5 text-brand" /> HD Voice
+            </span>
+            {rec.recording && (
+              <span className="flex items-center gap-1.5 rounded-full bg-destructive/20 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-primary-foreground">
+                <RecDot /> Rec
+              </span>
+            )}
+          </div>
 
           <span className="relative mt-2 flex h-24 w-24 items-center justify-center sm:h-28 sm:w-28">
             <span aria-hidden className="absolute -inset-5 rounded-full border border-brand/15" />
@@ -337,13 +375,16 @@ function VoiceCallScreen({ p, timer }: { p: Props; timer: string | null }) {
         </div>
 
         {/* Controls */}
-        <div className="relative shrink-0 px-6 pb-8 pt-4 sm:pb-9">
-          <div className="mx-auto flex max-w-xs items-start justify-center gap-3">
+        <div className="relative shrink-0 px-4 pb-8 pt-4 sm:pb-9">
+          <div className="mx-auto flex max-w-sm items-start justify-center gap-2">
             <PhoneKey label={p.muted ? "Unmute" : "Mute"} active={p.muted} onClick={p.onToggleMute}>
               {p.muted ? <MicOff /> : <Mic />}
             </PhoneKey>
             <PhoneKey label={p.speakerOff ? "Speaker off" : "Speaker"} active={p.speakerOff} onClick={p.onToggleSpeaker}>
               {p.speakerOff ? <VolumeX /> : <Volume2 />}
+            </PhoneKey>
+            <PhoneKey label={rec.recording ? "Stop rec" : "Record"} recording={rec.recording} onClick={rec.toggle} disabled={!p.live}>
+              <Mic />
             </PhoneKey>
             {p.onBuyNow && (
               <PhoneKey label="Buy Now" tone="brand" onClick={p.onBuyNow}>
@@ -372,27 +413,31 @@ function VoiceCallScreen({ p, timer }: { p: Props; timer: string | null }) {
   );
 }
 
-function PhoneKey({ children, label, onClick, active, tone }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean | undefined; tone?: "brand" }) {
+function PhoneKey({ children, label, onClick, active, tone, disabled, recording }: { children: React.ReactNode; label: string; onClick?: (() => void) | undefined; active?: boolean | undefined; tone?: "brand"; disabled?: boolean; recording?: boolean }) {
   return (
-    <div className="flex w-20 flex-col items-center gap-2">
+    <div className="flex w-[4.25rem] flex-col items-center gap-2">
       <button
         type="button"
         aria-label={label}
-        aria-pressed={tone ? undefined : !!active}
+        aria-pressed={tone ? undefined : !!(active || recording)}
         title={label}
         onClick={onClick}
+        disabled={disabled}
         className={cn(
-          "flex h-16 w-16 items-center justify-center rounded-full transition active:scale-95 [&_svg]:h-6 [&_svg]:w-6",
+          "relative flex h-14 w-14 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40 [&_svg]:h-6 [&_svg]:w-6",
           tone === "brand"
             ? "bg-gradient-brand text-brand-foreground shadow-brand hover:brightness-105"
-            : active
-              ? "bg-primary-foreground text-primary"
-              : "bg-primary-foreground/12 text-primary-foreground backdrop-blur hover:bg-primary-foreground/20",
+            : recording
+              ? "bg-primary-foreground text-destructive ring-2 ring-destructive"
+              : active
+                ? "bg-primary-foreground text-primary"
+                : "bg-primary-foreground/12 text-primary-foreground backdrop-blur hover:bg-primary-foreground/20",
         )}
       >
         {children}
+        {recording && <RecDot className="absolute right-0.5 top-0.5" />}
       </button>
-      <span className="text-xs font-medium text-primary-foreground/80">{label}</span>
+      <span className={cn("text-xs font-medium", recording ? "text-destructive-foreground" : "text-primary-foreground/80")}>{label}</span>
     </div>
   );
 }
