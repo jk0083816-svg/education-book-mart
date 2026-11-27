@@ -1,0 +1,1 @@
+GRANT SELECT ON TABLE public.categories TO anon, authenticated;

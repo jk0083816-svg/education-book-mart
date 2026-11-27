@@ -32,14 +32,26 @@ function sanitizeSearch(q: string): string {
 
 export const getStoreBasics = createServerFn({ method: "GET" }).handler(async () => {
   const db = publicDb();
-  const [cats, settings] = await Promise.all([
-    db.from("categories").select("slug, name, description, sort_order").order("sort_order"),
-    db.from("store_settings").select("whatsapp_number, phone, address").eq("id", 1).maybeSingle(),
-  ]);
-  if (cats.error) throw new Error("Could not load categories");
+  let categories: Category[] = [];
+  try {
+    const { data, error } = await db
+      .from("categories")
+      .select("slug, name, description, sort_order")
+      .order("sort_order");
+    if (error) throw error;
+    categories = (data ?? []) as Category[];
+  } catch (error) {
+    console.error("Could not load categories", error);
+  }
+
+  const { data: settings } = await db
+    .from("store_settings")
+    .select("whatsapp_number, phone, address")
+    .eq("id", 1)
+    .maybeSingle();
   return {
-    categories: (cats.data ?? []) as Category[],
-    settings: (settings.data ?? { whatsapp_number: "", phone: "", address: "" }) as StoreSettings,
+    categories,
+    settings: (settings ?? { whatsapp_number: "", phone: "", address: "" }) as StoreSettings,
   };
 });
 
