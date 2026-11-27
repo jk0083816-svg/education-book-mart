@@ -43,6 +43,13 @@
       "when": 1795785514762,
       "tag": "0005_allow_public_category_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795786459148,
+      "tag": "0006_allow_public_book_reads",
+      "breakpoints": true
     }
   ]
 }

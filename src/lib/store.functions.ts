@@ -30,6 +30,15 @@ function sanitizeSearch(q: string): string {
   return q.replace(/[%,()*\\]/g, " ").trim().slice(0, 80);
 }
 
+export async function readWithFallback<T>(reader: () => Promise<T>, fallback: T, message: string): Promise<T> {
+  try {
+    return await reader();
+  } catch (error) {
+    console.error(message, error);
+    return fallback;
+  }
+}
+
 export const getStoreBasics = createServerFn({ method: "GET" }).handler(async () => {
   const db = publicDb();
   let categories: Category[] = [];
@@ -57,15 +66,18 @@ export const getStoreBasics = createServerFn({ method: "GET" }).handler(async ()
 
 export const getHomeBooks = createServerFn({ method: "GET" }).handler(async () => {
   const db = publicDb();
-  const [featured, latest] = await Promise.all([
-    db.from("books").select(BOOK_COLUMNS).eq("featured", true).order("created_at", { ascending: false }).limit(8),
-    db.from("books").select(BOOK_COLUMNS).order("created_at", { ascending: false }).limit(8),
-  ]);
-  if (featured.error || latest.error) throw new Error("Could not load books");
-  return {
-    featured: (featured.data ?? []).map(toBook),
-    latest: (latest.data ?? []).map(toBook),
-  };
+  return readWithFallback(async () => {
+    const [featured, latest] = await Promise.all([
+      db.from("books").select(BOOK_COLUMNS).eq("featured", true).order("created_at", { ascending: false }).limit(8),
+      db.from("books").select(BOOK_COLUMNS).order("created_at", { ascending: false }).limit(8),
+    ]);
+    if (featured.error) throw featured.error;
+    if (latest.error) throw latest.error;
+    return {
+      featured: (featured.data ?? []).map(toBook),
+      latest: (latest.data ?? []).map(toBook),
+    };
+  }, { featured: [] as Book[], latest: [] as Book[] }, "Could not load home books");
 });
 
 const catalogInput = z.object({
@@ -77,30 +89,38 @@ export const getCatalog = createServerFn({ method: "GET" })
   .validator((data) => catalogInput.parse(data))
   .handler(async ({ data }) => {
     const db = publicDb();
-    let query = db.from("books").select(BOOK_COLUMNS).order("title");
-    if (data.category) query = query.eq("category_slug", data.category);
-    const q = data.q ? sanitizeSearch(data.q) : "";
-    if (q) query = query.or(`title.ilike.%${q}%,author.ilike.%${q}%,description.ilike.%${q}%`);
-    const { data: rows, error } = await query.limit(200);
-    if (error) throw new Error("Could not load books");
-    return (rows ?? []).map(toBook);
+    return readWithFallback(async () => {
+      let query = db.from("books").select(BOOK_COLUMNS).order("title");
+      if (data.category) query = query.eq("category_slug", data.category);
+      const q = data.q ? sanitizeSearch(data.q) : "";
+      if (q) query = query.or(`title.ilike.%${q}%,author.ilike.%${q}%,description.ilike.%${q}%`);
+      const { data: rows, error } = await query.limit(200);
+      if (error) throw error;
+      return (rows ?? []).map(toBook);
+    }, [] as Book[], "Could not load books");
   });
 
 export const getBook = createServerFn({ method: "GET" })
   .validator((data) => z.object({ id: z.string().uuid() }).parse(data))
   .handler(async ({ data }) => {
     const db = publicDb();
-    const { data: row, error } = await db.from("books").select(BOOK_COLUMNS).eq("id", data.id).maybeSingle();
-    if (error) throw new Error("Could not load book");
-    if (!row) return { book: null, related: [] as Book[] };
-    const book = toBook(row);
-    const { data: rel } = await db
-      .from("books")
-      .select(BOOK_COLUMNS)
-      .eq("category_slug", book.category_slug)
-      .neq("id", book.id)
-      .limit(4);
-    return { book, related: (rel ?? []).map(toBook) };
+    return readWithFallback(async () => {
+      const { data: row, error } = await db.from("books").select(BOOK_COLUMNS).eq("id", data.id).maybeSingle();
+      if (error) throw error;
+      if (!row) return { book: null, related: [] as Book[] };
+      const book = toBook(row);
+      const related = await readWithFallback(async () => {
+        const { data: rows, error: relatedError } = await db
+          .from("books")
+          .select(BOOK_COLUMNS)
+          .eq("category_slug", book.category_slug)
+          .neq("id", book.id)
+          .limit(4);
+        if (relatedError) throw relatedError;
+        return (rows ?? []).map(toBook);
+      }, [] as Book[], "Could not load related books");
+      return { book, related };
+    }, { book: null, related: [] as Book[] }, "Could not load book");
   });
 
 export const storeBasicsQuery = () =>
