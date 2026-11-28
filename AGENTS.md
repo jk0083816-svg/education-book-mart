@@ -18,3 +18,4 @@
 - Book images live in the private `book-images` bucket (workspace blocks public buckets); uploads store a 10-year signed URL in `books.image_url`. Seed covers are static files in `public/images/books/`.
 - Cart is client-only (localStorage, `src/lib/cart.tsx`); WhatsApp messages are built by pure helpers in `src/lib/whatsapp.ts` (tested).
 - The store header/footer render in `__root.tsx` and are hidden on `/admin` and `/auth`.
+- Auth callback aliases render a shared sign-in screen through TanStack file routes; hosted route handling makes framework-specific redirect files unnecessary.

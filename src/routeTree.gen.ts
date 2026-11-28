@@ -17,6 +17,7 @@ import { Route as CartRouteImport } from './routes/cart'
 import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as CheckoutRouteImport } from './routes/checkout'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
+import { Route as AuthEdgeRouteImport } from './routes/auth.edge'
 import { Route as BooksIndexRouteImport } from './routes/books.index'
 import { Route as BooksBookIdRouteImport } from './routes/books.$bookId'
 
@@ -59,6 +60,11 @@ const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthEdgeRoute = AuthEdgeRouteImport.update({
+  id: '/edge',
+  path: '/edge',
+  getParentRoute: () => AuthRoute,
+} as any)
 const BooksIndexRoute = BooksIndexRouteImport.update({
   id: '/books/',
   path: '/books/',
@@ -72,23 +78,25 @@ const BooksBookIdRoute = BooksBookIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/auth': typeof AuthRoute
+  '/auth': typeof AuthRouteWithChildren
   '/call-test': typeof CallTestRoute
   '/cart': typeof CartRoute
   '/categories': typeof CategoriesRoute
   '/checkout': typeof CheckoutRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/auth/edge': typeof AuthEdgeRoute
   '/books/$bookId': typeof BooksBookIdRoute
   '/books/': typeof BooksIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/auth': typeof AuthRoute
+  '/auth': typeof AuthRouteWithChildren
   '/call-test': typeof CallTestRoute
   '/cart': typeof CartRoute
   '/categories': typeof CategoriesRoute
   '/checkout': typeof CheckoutRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/auth/edge': typeof AuthEdgeRoute
   '/books/$bookId': typeof BooksBookIdRoute
   '/books': typeof BooksIndexRoute
 }
@@ -96,12 +104,13 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
-  '/auth': typeof AuthRoute
+  '/auth': typeof AuthRouteWithChildren
   '/call-test': typeof CallTestRoute
   '/cart': typeof CartRoute
   '/categories': typeof CategoriesRoute
   '/checkout': typeof CheckoutRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
+  '/auth/edge': typeof AuthEdgeRoute
   '/books/$bookId': typeof BooksBookIdRoute
   '/books/': typeof BooksIndexRoute
 }
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/categories'
     | '/checkout'
     | '/admin'
+    | '/auth/edge'
     | '/books/$bookId'
     | '/books/'
   fileRoutesByTo: FileRoutesByTo
@@ -126,6 +136,7 @@ export interface FileRouteTypes {
     | '/categories'
     | '/checkout'
     | '/admin'
+    | '/auth/edge'
     | '/books/$bookId'
     | '/books'
   id:
@@ -138,6 +149,7 @@ export interface FileRouteTypes {
     | '/categories'
     | '/checkout'
     | '/_authenticated/admin'
+    | '/auth/edge'
     | '/books/$bookId'
     | '/books/'
   fileRoutesById: FileRoutesById
@@ -145,7 +157,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
-  AuthRoute: typeof AuthRoute
+  AuthRoute: typeof AuthRouteWithChildren
   CallTestRoute: typeof CallTestRoute
   CartRoute: typeof CartRoute
   CategoriesRoute: typeof CategoriesRoute
@@ -212,6 +224,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/auth/edge': {
+      id: '/auth/edge'
+      path: '/edge'
+      fullPath: '/auth/edge'
+      preLoaderRoute: typeof AuthEdgeRouteImport
+      parentRoute: typeof AuthRoute
+    }
     '/books/': {
       id: '/books/'
       path: '/books'
@@ -240,10 +259,20 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
 const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
+interface AuthRouteChildren {
+  AuthEdgeRoute: typeof AuthEdgeRoute
+}
+
+const AuthRouteChildren: AuthRouteChildren = {
+  AuthEdgeRoute: AuthEdgeRoute,
+}
+
+const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
-  AuthRoute: AuthRoute,
+  AuthRoute: AuthRouteWithChildren,
   CallTestRoute: CallTestRoute,
   CartRoute: CartRoute,
   CategoriesRoute: CategoriesRoute,
